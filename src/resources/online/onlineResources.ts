@@ -683,6 +683,7 @@ export function setOnlineDeps(over: Partial<OnlineDeps> = {}): void {
   askedLanguage = null
   asking.clear()
   offers.clear()
+  askedForCatalog.clear()
   wanted.clear()
   failures.clear()
   for (const ask of sizeAsks.values()) ask.answer(undefined)
@@ -1276,6 +1277,19 @@ async function refreshForV3(language: string, ctx: Ctx): Promise<boolean> {
   return true
 }
 
+/** The languages asked for a first catalog in this run (`checkV3`). */
+const askedForCatalog = new Set<string>()
+
+/** Whether a catalog of the language is kept on this device (published or made here); false when it cannot be told. */
+async function keptCatalogV3(language: string): Promise<boolean> {
+  try {
+    const status = await (await d().packsV3()).status(language)
+    return Boolean(status.published ?? status.active)
+  } catch {
+    return false
+  }
+}
+
 /** A check: the catalogs asked again as format 2.0 asks for its lists, a cut download finished, the updates offered. */
 async function checkV3(force: boolean, ctx: Ctx) {
   if (!d().isOnline()) return
@@ -1284,7 +1298,12 @@ async function checkV3(force: boolean, ctx: Ctx) {
   const due = force || !(d().now() - lastCheck() < RECHECK_MS)
   for (const language of languages) {
     if (ctx.signal.aborted) return
-    if (due || waitOver(language) || (wanted.has(language) && !waiting(language))) await refreshForV3(language, ctx)
+    // A language with no catalog kept yet (a device that just moved to staging) is asked at once, not at the next due
+    // check: without a catalog, the books it reads from the format 2.0 rows cannot be offered in format 3 (#57). Once
+    // per run: a language staging does not have keeps no catalog, and is not asked again at every check.
+    const first = !askedForCatalog.has(language) && !(await keptCatalogV3(language))
+    if (first) askedForCatalog.add(language)
+    if (due || first || waitOver(language) || (wanted.has(language) && !waiting(language))) await refreshForV3(language, ctx)
   }
   if (ctx.signal.aborted) return
   if (due && languages.length) {
@@ -1397,11 +1416,23 @@ async function afterInstallV3(language: string, watched: readonly Watched[], ctx
   if (verses && !ctx.signal.aborted) set({ done: { language, changedVerses: verses } })
 }
 
-/** The updates of a language's installed units, offered unless it is being downloaded or was refused in this run. */
+/**
+ * The books of the (not archived) projects reading in a language that the device can read but may not have in format 3:
+ * `offerV3` keeps those with no `book:` unit. `bookIsHere` is the library's, which reads format 3 where it has the
+ * book and the format 2.0 rows elsewhere.
+ */
+const booksToMoveV3 = (language: string): string[] => [
+  ...new Set(projects.filter((p) => p.helpsLanguage === language).flatMap((p) => p.books.map((b) => b.code.toLowerCase()))),
+].filter((b) => d().bookIsHere(b, language))
+
+/**
+ * The updates of a language's installed units, and its books read only from the format 2.0 rows, offered as one unless
+ * it is being downloaded or was refused in this run.
+ */
 async function updateOfferV3(language: string, ctx: Ctx) {
   if (ctx.signal.aborted) return
   let offer: { bytes: number; key: string; units: string[] } | null = null
-  if (!wanted.has(language) && !ctx.stopped.has(language)) offer = await offerV3(await d().packsV3(), language).catch(() => null)
+  if (!wanted.has(language) && !ctx.stopped.has(language)) offer = await offerV3(await d().packsV3(), language, booksToMoveV3(language)).catch(() => null)
   if (ctx.signal.aborted) return
   if (offer) offers.set(language, offer)
   else offers.delete(language)
@@ -1616,6 +1647,7 @@ export async function choosePacksServer(id: PacksServerId): Promise<void> {
   mem().buscado = ''
   save('buscado')
   offers.clear()
+  askedForCatalog.clear()
   set({ blocked: {}, offer: null })
   moved()
   // The server chooses the packs format (`packsFormat`): the library reads this device again in the new one, so it

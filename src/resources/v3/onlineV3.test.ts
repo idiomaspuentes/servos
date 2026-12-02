@@ -25,7 +25,7 @@ import {
 } from '../online/onlineResources'
 import { V3_ORIGINS, packsFormat, setPacksServer } from '../online/packsServer'
 import { createPacksV3, packsV3, resetPacksV3 } from './client'
-import { lexUnitsFor, testamentLexOf } from './onlineV3'
+import { lexUnitsFor, offerV3, planBooksV3, testamentLexOf } from './onlineV3'
 import { lexGroupsOf } from './companionsV3'
 import { trustedKeys } from './keys'
 import { zipSource } from '@bt-synergy/language-pack-v3'
@@ -345,6 +345,64 @@ describe('format 3 online', () => {
     expect(onlineState().offer).toBeNull()
     expect((await client.status('es-419')).updates).toEqual([])
     expect(onlineState().blocked).toEqual({})
+  })
+
+  describe('a book read only from format 2.0 rows', () => {
+    it('is offered with its bytes, and accepting installs its unit in format 3', async () => {
+      const { client } = await setup()
+      device(client, { bookIsHere: () => true })
+      await checkForUpdates({ force: true })
+      const bytes = (await planBooksV3(client, 'es-419', ['tit']))!.bytes
+      expect(bytes).toBeGreaterThan(0)
+      expect(onlineState().offer).toMatchObject({ language: 'es-419', bytes })
+      expect(await installed(client, 'es-419/book:tit')).toBeFalsy()
+
+      await downloadOffer()
+      expect(onlineState().offer).toBeNull()
+      expect(await installed(client, 'es-419/book:tit')).toBe(true)
+      expect(onlineState().blocked).toEqual({})
+    })
+
+    it('is not offered again once its unit is installed, nor when the catalog does not list it', async () => {
+      const { client } = await setup()
+      await downloadBook('es-419', 'tit')
+      device(client, { bookIsHere: () => true })
+      setOnlineProjects([project('es-419', ['tit', 'rut'])])
+      await checkForUpdates({ force: true })
+      expect(onlineState().offer).toBeNull()
+      // Rut is read from the rows too, but the sample's catalog lists only Titus.
+      expect(await offerV3(client, 'es-419', ['tit', 'rut'])).toBeNull()
+      expect(await offerV3(client, 'es-419', ['rut'])).toBeNull()
+    })
+
+    it('is offered only for the books the catalog lists, and for none while no catalog is kept', async () => {
+      const { client } = await setup()
+      const offer = await offerV3(client, 'es-419', ['tit', 'rut'])
+      expect(offer).toBeNull() // no catalog kept yet
+      await client.refresh('es-419')
+      const both = await offerV3(client, 'es-419', ['tit', 'rut'])
+      expect(both).toMatchObject({ units: ['book tit'], bytes: (await planBooksV3(client, 'es-419', ['tit']))!.bytes })
+      expect(both!.key).toMatch(/^[0-9a-f]{64}$/)
+    })
+
+    it('Ahora no silences it until the catalog has another revision', async () => {
+      const one = await buildSample(1)
+      const two = await buildSample(2)
+      const { w, client } = await setup({ keys: { [one.keyId]: one.publicKey, [two.keyId]: two.publicKey } })
+      device(client, { bookIsHere: () => true })
+      await checkForUpdates({ force: true })
+      const offer = onlineState().offer
+      expect(offer).toMatchObject({ language: 'es-419' })
+      declineOffer()
+      expect(onlineState().offer).toBeNull()
+      await checkForUpdates({ force: true })
+      expect(onlineState().offer).toBeNull()
+
+      w.sample = two
+      await checkForUpdates({ force: true })
+      expect(onlineState().offer).toMatchObject({ language: 'es-419' })
+      expect(onlineState().offer!.key).not.toBe(offer!.key)
+    })
   })
 
   it('a book made from an old pack is replaced by the published one the offer brings, and can be passed', async () => {
