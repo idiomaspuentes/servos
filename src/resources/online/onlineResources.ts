@@ -1397,11 +1397,23 @@ async function afterInstallV3(language: string, watched: readonly Watched[], ctx
   if (verses && !ctx.signal.aborted) set({ done: { language, changedVerses: verses } })
 }
 
-/** The updates of a language's installed units, offered unless it is being downloaded or was refused in this run. */
+/**
+ * The books of the (not archived) projects reading in a language that the device can read but may not have in format 3:
+ * `offerV3` keeps those with no `book:` unit. `bookIsHere` is the library's, which reads format 3 where it has the
+ * book and the format 2.0 rows elsewhere.
+ */
+const booksToMoveV3 = (language: string): string[] => [
+  ...new Set(projects.filter((p) => p.helpsLanguage === language).flatMap((p) => p.books.map((b) => b.code.toLowerCase()))),
+].filter((b) => d().bookIsHere(b, language))
+
+/**
+ * The updates of a language's installed units, and its books read only from the format 2.0 rows, offered as one unless
+ * it is being downloaded or was refused in this run.
+ */
 async function updateOfferV3(language: string, ctx: Ctx) {
   if (ctx.signal.aborted) return
   let offer: { bytes: number; key: string; units: string[] } | null = null
-  if (!wanted.has(language) && !ctx.stopped.has(language)) offer = await offerV3(await d().packsV3(), language).catch(() => null)
+  if (!wanted.has(language) && !ctx.stopped.has(language)) offer = await offerV3(await d().packsV3(), language, booksToMoveV3(language)).catch(() => null)
   if (ctx.signal.aborted) return
   if (offer) offers.set(language, offer)
   else offers.delete(language)

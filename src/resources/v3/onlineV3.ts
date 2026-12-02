@@ -22,6 +22,7 @@ import { BIBLE_ORDER } from '../reading'
 import { fetchBasemapV3 } from './basemapV3'
 import { planV3 } from './client'
 import { lexGroupsOf } from './companionsV3'
+import { bookUnitOf } from '../online/planLanguage'
 
 /** What a format 3 call came to, in the words format 2.0 already says (`Blocked`), and `noConfiable`. */
 export type OutcomeV3 =
@@ -152,17 +153,44 @@ export async function booksV3(client: LanguagePackClient, lang: string): Promise
   })
 }
 
-/** The Home offer of a language: its installed units with a newer catalog, their bytes, and what «Ahora no» keeps. */
-export async function offerV3(client: LanguagePackClient, lang: string): Promise<{ bytes: number; key: string; units: string[] } | null> {
-  const updates = (await client.status(lang)).updates
-  if (!updates.length) return null
-  // The revisions offered: «Ahora no» silences these, and the next revision of any of them is offered again.
-  const offered = updates.map((u) => `${u.key}@${u.to}`).sort().join(' ')
+/**
+ * The Home offer of a language: its installed units with a newer catalog, and the books of `oldBooks` (readable on the
+ * device from format 2.0 rows, which the caller knows) that have no `book:` unit here yet: a book read from the rows
+ * stays so until it is installed in format 3, and nothing else would offer that. Their bytes, and what «Ahora no»
+ * keeps. A book the published catalog does not list is not offered; with no catalog kept, none of them is.
+ */
+export async function offerV3(
+  client: LanguagePackClient,
+  lang: string,
+  oldBooks: readonly string[] = [],
+): Promise<{ bytes: number; key: string; units: string[] } | null> {
+  const status = await client.status(lang)
+  const updates = status.updates
+  const have = new Set(status.units.filter((u) => u.installed).flatMap((u) => bookOfUnit(u.key) ?? []))
+  let books = [...new Set(oldBooks.map((b) => b.toLowerCase()))].filter((b) => !have.has(b))
+  let planned: { bytes: number } | null = null
+  if (books.length) {
+    let plan = await planBooksV3(client, lang, books)
+    if (plan === null) {
+      // Some book is not in the catalog: keep the ones that are.
+      const listed: string[] = []
+      for (const b of books) if (await planBooksV3(client, lang, [b])) listed.push(b)
+      books = listed
+      plan = books.length ? await planBooksV3(client, lang, books) : null
+    }
+    if (plan) planned = plan
+    else books = []
+  }
+  if (!updates.length && !books.length) return null
+  // The revisions offered: «Ahora no» silences these, and the next revision of any of them is offered again. A book
+  // from the rows has no revision of its own: it is offered again when the language's catalog changes.
+  const catalog = status.published?.id ?? status.active?.id ?? ''
+  const offered = [...updates.map((u) => `${u.key}@${u.to}`), ...books.map((b) => `book:${b}@${catalog}`)].sort().join(' ')
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(offered)))
   return {
-    bytes: updates.reduce((n, u) => n + u.bytes, 0),
+    bytes: updates.reduce((n, u) => n + u.bytes, 0) + (planned?.bytes ?? 0),
     key: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join(''),
-    units: updates.map((u) => u.key),
+    units: [...updates.map((u) => u.key), ...books.map(bookUnitOf)],
   }
 }
 
