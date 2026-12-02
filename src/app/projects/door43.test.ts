@@ -343,6 +343,15 @@ describe('which Door43', () => {
     expect(wantsQa('')).toBe(false)
   })
 
+  it('a test build made with VITE_SERVOS_DOOR43=qa starts on QA until ?server=door43', () => {
+    vi.stubGlobal('localStorage', storage)
+    kept.clear()
+    expect(wantsQa('', 'qa')).toBe(true)
+    expect(wantsQa('', undefined)).toBe(false)
+    expect(wantsQa('?server=door43', 'qa')).toBe(false)
+    expect(wantsQa('', 'qa')).toBe(false) // the choice is kept over the build's
+  })
+
   it('an account linked to QA before is still named QA', () => {
     expect(hostName('https://qa.door43.org')).toBe('qa')
     expect(hostName('https://git.door43.org')).toBe('door43')
