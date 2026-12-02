@@ -1276,6 +1276,16 @@ async function refreshForV3(language: string, ctx: Ctx): Promise<boolean> {
   return true
 }
 
+/** Whether a catalog of the language is kept on this device (published or made here); false when it cannot be told. */
+async function keptCatalogV3(language: string): Promise<boolean> {
+  try {
+    const status = await (await d().packsV3()).status(language)
+    return Boolean(status.published ?? status.active)
+  } catch {
+    return false
+  }
+}
+
 /** A check: the catalogs asked again as format 2.0 asks for its lists, a cut download finished, the updates offered. */
 async function checkV3(force: boolean, ctx: Ctx) {
   if (!d().isOnline()) return
@@ -1284,7 +1294,10 @@ async function checkV3(force: boolean, ctx: Ctx) {
   const due = force || !(d().now() - lastCheck() < RECHECK_MS)
   for (const language of languages) {
     if (ctx.signal.aborted) return
-    if (due || waitOver(language) || (wanted.has(language) && !waiting(language))) await refreshForV3(language, ctx)
+    // A language with no catalog kept yet (a device that just moved to staging) is asked at once, not at the next due
+    // check: without a catalog, the books it reads from the format 2.0 rows cannot be offered in format 3 (#57).
+    const kept = await keptCatalogV3(language)
+    if (due || !kept || waitOver(language) || (wanted.has(language) && !waiting(language))) await refreshForV3(language, ctx)
   }
   if (ctx.signal.aborted) return
   if (due && languages.length) {
