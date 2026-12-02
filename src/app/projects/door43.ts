@@ -58,13 +58,16 @@ const KNOWN: Host[] = [{ id: 'door43', url: PRODUCTION_HOST }, { id: 'qa', url: 
 const SERVER_KEY = `${KEY}.servidor`
 /**
  * Whether Door43's test copy (QA) is for this device: it is for whoever tries the app, who opens it once with
- * `?server=qa` (kept for the next times, the installed app too, until it is opened with `?server=door43`).
+ * `?server=qa` (kept for the next times, the installed app too, until it is opened with `?server=door43`). An installed
+ * test build has no address to add it to, so a build made with `VITE_SERVOS_DOOR43=qa` starts on QA while nothing was
+ * chosen; production builds never set it.
  */
-export function wantsQa(search = typeof location === 'undefined' ? '' : location.search): boolean {
+export function wantsQa(search = typeof location === 'undefined' ? '' : location.search, build = import.meta.env?.VITE_SERVOS_DOOR43): boolean {
   const asked = new URLSearchParams(search).get('server')
   if (asked === 'qa') write(SERVER_KEY, 'qa')
-  if (asked === 'door43') write(SERVER_KEY, null)
-  return read<string>(SERVER_KEY) === 'qa'
+  if (asked === 'door43') write(SERVER_KEY, 'door43')
+  const chosen = read<string>(SERVER_KEY)
+  return chosen ? chosen === 'qa' : build === 'qa'
 }
 
 /**
