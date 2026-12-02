@@ -683,6 +683,7 @@ export function setOnlineDeps(over: Partial<OnlineDeps> = {}): void {
   askedLanguage = null
   asking.clear()
   offers.clear()
+  askedForCatalog.clear()
   wanted.clear()
   failures.clear()
   for (const ask of sizeAsks.values()) ask.answer(undefined)
@@ -1276,6 +1277,9 @@ async function refreshForV3(language: string, ctx: Ctx): Promise<boolean> {
   return true
 }
 
+/** The languages asked for a first catalog in this run (`checkV3`). */
+const askedForCatalog = new Set<string>()
+
 /** Whether a catalog of the language is kept on this device (published or made here); false when it cannot be told. */
 async function keptCatalogV3(language: string): Promise<boolean> {
   try {
@@ -1295,9 +1299,11 @@ async function checkV3(force: boolean, ctx: Ctx) {
   for (const language of languages) {
     if (ctx.signal.aborted) return
     // A language with no catalog kept yet (a device that just moved to staging) is asked at once, not at the next due
-    // check: without a catalog, the books it reads from the format 2.0 rows cannot be offered in format 3 (#57).
-    const kept = await keptCatalogV3(language)
-    if (due || !kept || waitOver(language) || (wanted.has(language) && !waiting(language))) await refreshForV3(language, ctx)
+    // check: without a catalog, the books it reads from the format 2.0 rows cannot be offered in format 3 (#57). Once
+    // per run: a language staging does not have keeps no catalog, and is not asked again at every check.
+    const first = !askedForCatalog.has(language) && !(await keptCatalogV3(language))
+    if (first) askedForCatalog.add(language)
+    if (due || first || waitOver(language) || (wanted.has(language) && !waiting(language))) await refreshForV3(language, ctx)
   }
   if (ctx.signal.aborted) return
   if (due && languages.length) {
@@ -1641,6 +1647,7 @@ export async function choosePacksServer(id: PacksServerId): Promise<void> {
   mem().buscado = ''
   save('buscado')
   offers.clear()
+  askedForCatalog.clear()
   set({ blocked: {}, offer: null })
   moved()
   // The server chooses the packs format (`packsFormat`): the library reads this device again in the new one, so it
