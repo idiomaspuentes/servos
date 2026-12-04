@@ -16,12 +16,25 @@ export interface Arrived {
 }
 
 let kept: Arrived | null = null
+let held = false
 const takers = new Set<(file: Arrived) => void>()
 
-/** A file came: to the app, if it is listening, or else kept for it. */
+/** A file came: to the app, if it is listening and not locked, or else kept for it. */
 export function arrive(file: Arrived) {
-  if (takers.size) takers.forEach((take) => take(file))
+  if (takers.size && !held) takers.forEach((take) => take(file))
   else kept = file
+}
+
+/**
+ * While the app is locked, what arrives is kept (the newest only) instead of handed over, so nothing opens behind the
+ * lock. On unlocking, what was kept goes to whoever listens; with no one listening, it stays kept for the next one.
+ */
+export function holdArrivals(on: boolean) {
+  held = on
+  if (held || !kept || !takers.size) return
+  const file = kept
+  kept = null
+  takers.forEach((take) => take(file))
 }
 
 /** Hands each file that arrives to `take`, first the one that waited; gives back how to stop. */
