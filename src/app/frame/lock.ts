@@ -1,0 +1,128 @@
+/**
+ * The app lock's rule (design: the lock and no-screenshots): what the person chose, and when Servos asks for the
+ * device's own lock again. Pure and platform-free; the phone and the computer plug in through `LockPlatform`.
+ */
+
+export type Margin = 0 | 60_000 | 300_000
+export const MARGINS: Margin[] = [0, 60_000, 300_000]
+/** How long without use before the lock comes back. */
+export const IDLE_MS = 300_000
+
+export interface LockSettings {
+  on: boolean
+  margin: Margin
+  /** No screenshots, and the recent-apps view hides the work. */
+  secure: boolean
+  /** Whether the lock was offered already (page only). */
+  offered: boolean
+}
+
+const KEY = 'servos.bloqueo'
+const defaults: LockSettings = { on: false, margin: 60_000, secure: false, offered: false }
+const listeners = new Set<() => void>()
+
+export function lockSettings(): LockSettings {
+  try {
+    return { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? {}) }
+  } catch {
+    return { ...defaults }
+  }
+}
+
+/** Keeps the change, tells the listeners and the platform (without waiting for it). */
+export function saveLockSettings(change: Partial<LockSettings>): void {
+  const next = { ...lockSettings(), ...change }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    /* kept for this visit */
+  }
+  listeners.forEach((fn) => fn())
+  void lockPlatform().setSettings(next).catch(() => {})
+}
+
+/** Tells when the lock settings change; gives back how to stop. */
+export function onLockSettings(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
+}
+
+export type LockEvent =
+  | { kind: 'start' }
+  | { kind: 'screenOff' }
+  | { kind: 'sessionLocked' }
+  | { kind: 'closeNow' }
+  | { kind: 'left'; at: number }
+  | { kind: 'back'; at: number }
+  | { kind: 'idle'; since: number; now: number }
+  | { kind: 'dialogOpened' }
+  | { kind: 'dialogClosed' }
+
+/**
+ * Whether this event locks, given the settings, whether the device has its own lock, and when Servos was left (null if
+ * it was not, or if the leaving was a dialog of Servos).
+ */
+export function locksOn(e: LockEvent, s: LockSettings, deviceHasLock: boolean, leftAt: number | null): boolean {
+  if (!s.on || !deviceHasLock) return false
+  switch (e.kind) {
+    case 'start':
+    case 'screenOff':
+    case 'sessionLocked':
+    case 'closeNow':
+      return true
+    case 'back':
+      return leftAt !== null && e.at - leftAt > s.margin
+    case 'idle':
+      return e.now - e.since >= IDLE_MS
+    default:
+      return false
+  }
+}
+
+/** Remembers when Servos was left, ignoring the leaving that a dialog of Servos causes; forgets it on coming back. */
+export function trackLeaving(): { see(e: LockEvent): void; leftAt(): number | null } {
+  let left: number | null = null
+  let inDialog = false
+  return {
+    see(e) {
+      if (e.kind === 'dialogOpened') inDialog = true
+      else if (e.kind === 'dialogClosed') inDialog = false
+      else if (e.kind === 'left' && !inDialog) left = e.at
+      else if (e.kind === 'back') left = null
+    },
+    leftAt: () => left,
+  }
+}
+
+export interface LockPlatform {
+  kind: 'phone' | 'desktop' | 'web'
+  available(): Promise<boolean>
+  ask(reason: string): Promise<boolean>
+  setSettings(s: LockSettings): Promise<void>
+  /** Phone: the native side tells when to lock; desktop: Windows locked. */
+  onLock(fn: () => void): () => void
+  /** Phone: the page drew its lock screen, the native cover may go. Desktop and web: nothing. */
+  painted(): Promise<void>
+  /** A dialog of Servos (the credential, saving, sharing) is open: leaving for it does not count. */
+  dialog(open: boolean): void
+}
+
+const web: LockPlatform = {
+  kind: 'web',
+  available: async () => false,
+  ask: async () => false,
+  setSettings: async () => {},
+  onLock: () => () => {},
+  painted: async () => {},
+  dialog: () => {},
+}
+
+let platform: LockPlatform = web
+
+export function setLockPlatform(p: LockPlatform): void {
+  platform = p
+}
+
+export function lockPlatform(): LockPlatform {
+  return platform
+}
