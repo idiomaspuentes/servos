@@ -48,7 +48,7 @@ describe('the lock screen', () => {
       </LockGate>
     )
     expect(html).toContain('lock-view')
-    expect(html).toMatch(/<div[^>]*inert=""[^>]*aria-hidden="true"[^>]*><p>Jonás<\/p>/)
+    expect(html).toMatch(/<div[^>]*aria-hidden="true"[^>]*inert=""[^>]*><p>Jonás<\/p>/)
     expect(isLocked()).toBe(true)
   })
 
