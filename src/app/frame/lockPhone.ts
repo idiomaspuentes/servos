@@ -4,6 +4,7 @@
  */
 
 import { registerPlugin } from '@capacitor/core'
+import { desktopLock } from './lockDesktop'
 import { webLock, type LockPlatform, type LockSettings, type Margin } from './lock'
 
 interface Handle {
@@ -52,7 +53,7 @@ export function phoneLock(): LockPlatform {
   }
 }
 
-/** The lock for where Servos runs (the computer's joins here with `'desktop'`). */
+/** The lock for where Servos runs. */
 export function platformFor(kind: 'phone' | 'desktop' | 'web'): LockPlatform {
-  return kind === 'phone' ? phoneLock() : webLock
+  return kind === 'phone' ? phoneLock() : kind === 'desktop' ? desktopLock() : webLock
 }
