@@ -40,7 +40,7 @@ export function holdArrivals(on: boolean) {
 /** Hands each file that arrives to `take`, first the one that waited; gives back how to stop. */
 export function onArrived(take: (file: Arrived) => void): () => void {
   takers.add(take)
-  if (kept) {
+  if (kept && !held) {
     const file = kept
     kept = null
     take(file)

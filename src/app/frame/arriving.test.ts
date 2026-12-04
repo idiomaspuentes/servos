@@ -51,4 +51,24 @@ describe('work that comes from outside the app', () => {
     expect(taken).toEqual([])
     stop()
   })
+
+  it('does not hand a kept file to a new listener while locked', () => {
+    arrive({ name: 'frio.servos', text: '1' })
+    holdArrivals(true)
+    const taken: Arrived[] = []
+    const stop = onArrived((file) => taken.push(file))
+    expect(taken).toEqual([])
+    holdArrivals(false)
+    expect(taken.map((f) => f.name)).toEqual(['frio.servos'])
+    stop()
+  })
+
+  it('keeps the file on unlock when no one listens, for the next listener', () => {
+    holdArrivals(true)
+    arrive({ name: 'solo.servos', text: '1' })
+    holdArrivals(false)
+    const taken: Arrived[] = []
+    onArrived((file) => taken.push(file))()
+    expect(taken.map((f) => f.name)).toEqual(['solo.servos'])
+  })
 })
