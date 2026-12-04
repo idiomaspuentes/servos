@@ -10,6 +10,8 @@
  */
 
 import { arrive, type Arrived } from './arriving'
+import { isLocked } from './LockGate'
+import { withDialog } from './lock'
 
 type Native = { isNativePlatform?(): boolean; getPlatform?(): string }
 
@@ -64,7 +66,9 @@ export function keepBackButton() {
   void import('@capacitor/app')
     .then(({ App }) =>
       App.addListener('backButton', () => {
-        if ((history.state as { servos?: boolean } | null)?.servos) history.back()
+        // Locked, back only puts the app away: the history behind the lock screen is not for walking.
+        if (isLocked()) void App.minimizeApp()
+        else if ((history.state as { servos?: boolean } | null)?.servos) history.back()
         else void App.minimizeApp()
       })
     )
@@ -115,7 +119,8 @@ export function followTheme() {
 
 /** A few words out by the phone's share sheet, to a message. */
 export async function shareTextOnPhone(text: string): Promise<void> {
-  await (await files()).plugin.shareText({ text })
+  // Sharing leaves Servos for a moment: that does not count as leaving.
+  await withDialog(async () => (await files()).plugin.shareText({ text }))
 }
 
 /** The share before, settled or not; the next starts after it. */
@@ -139,7 +144,7 @@ async function shareNow(name: string, text: string | Uint8Array, type: string, k
   await writeInPieces(plugin, name, typeof text === 'string' ? new TextEncoder().encode(text) : text)
   // Only the name crosses with the call that opens the sheet: Android keeps that call in the activity's saved state
   // while the sheet is up, and a file in it (megabytes) is over what it lets through, which closed the app.
-  const { saved } = await plugin.share({ name, type, keepHere })
+  const { saved } = await withDialog(() => plugin.share({ name, type, keepHere }))
   return saved ?? null
 }
 

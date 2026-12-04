@@ -46,6 +46,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CopiesPlugin.class);
         registerPlugin(WindowPlugin.class);
         registerPlugin(Door43Plugin.class);
+        registerPlugin(LockPlugin.class);
+        // No screenshots, from the first frame, when the person chose so (LockPlugin keeps it up to date).
+        if (getSharedPreferences(LockPlugin.PREFS, MODE_PRIVATE).getBoolean("secure", false)) LockPlugin.applySecure(this, true);
         super.onCreate(savedInstanceState);
         // The recent apps show an empty card for Servos, not the verse being translated (philosophy, principle 9).
         // Screenshots still work; Android 12 and older have no such switch.

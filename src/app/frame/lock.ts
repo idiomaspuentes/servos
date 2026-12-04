@@ -126,7 +126,7 @@ export interface LockPlatform {
   state(): Promise<{ locked: boolean; on: boolean; margin: Margin; secure: boolean } | null>
 }
 
-const web: LockPlatform = {
+export const webLock: LockPlatform = {
   kind: 'web',
   available: async () => false,
   ask: async () => false,
@@ -137,7 +137,7 @@ const web: LockPlatform = {
   state: async () => null,
 }
 
-let platform: LockPlatform = web
+let platform: LockPlatform = webLock
 
 export function setLockPlatform(p: LockPlatform): void {
   platform = p
