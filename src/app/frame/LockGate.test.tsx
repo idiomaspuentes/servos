@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '../i18n/es.json'
 import { holdArrivals } from './arriving'
-import { isLocked, lockedAtStart, LockGate, lockNow, LockView } from './LockGate'
+import { isLocked, lockedAtStart, LockGate, lockNow, LockView, resetLockGateForTests } from './LockGate'
 import { lockPlatform, saveLockSettings, setLockPlatform, type LockPlatform } from './lock'
 
 vi.mock('../i18n/i18n', () => ({
@@ -71,13 +71,20 @@ describe('the lock screen', () => {
   })
 
   it('lockNow does nothing on a device without a lock of its own', () => {
-    renderToStaticMarkup(
-      <LockGate>
-        <p>x</p>
-      </LockGate>
-    )
-    expect(isLocked()).toBe(false)
+    setLockPlatform(platform({ kind: 'desktop', available: async () => false }))
+    resetLockGateForTests(false)
     lockNow()
     expect(isLocked()).toBe(false)
+  })
+
+  it('lockNow does nothing before available() has answered, and locks once it has', () => {
+    setLockPlatform(platform({ kind: 'phone' }))
+    resetLockGateForTests()
+    lockNow()
+    expect(isLocked()).toBe(false)
+    resetLockGateForTests(true)
+    lockNow()
+    expect(isLocked()).toBe(true)
+    resetLockGateForTests()
   })
 })

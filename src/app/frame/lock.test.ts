@@ -186,4 +186,15 @@ describe('adopting and dialogs', () => {
     leaving.see({ kind: 'back', at: 4 })
     setLockPlatform(webLike())
   })
+
+  it('a throwing platform.dialog does not leave the counter stuck', async () => {
+    setLockPlatform({ ...webLike(), dialog: () => { throw new Error('x') } })
+    await expect(withDialog(async () => 1)).rejects.toThrow('x')
+    const dialog = vi.fn()
+    setLockPlatform({ ...webLike(), dialog })
+    await withDialog(async () => 1)
+    expect(dialog.mock.calls).toEqual([[true], [false]])
+    leaving.see({ kind: 'back', at: 1 })
+    setLockPlatform(webLike())
+  })
 })

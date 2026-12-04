@@ -154,11 +154,11 @@ let dialogs = 0
  * at once tell the platform and the tracker only when the first opens and the last closes.
  */
 export async function withDialog<T>(run: () => Promise<T>): Promise<T> {
-  if (dialogs++ === 0) {
-    platform.dialog(true)
-    tracker.see({ kind: 'dialogOpened' })
-  }
   try {
+    if (dialogs++ === 0) {
+      tracker.see({ kind: 'dialogOpened' })
+      platform.dialog(true)
+    }
     return await run()
   } finally {
     if (--dialogs === 0) {

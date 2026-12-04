@@ -21,8 +21,14 @@ import {
 /** Whether the lock is up now; kept in sync with the gate, for what lives outside React (the phone's back button). */
 let current = false
 const gates = new Set<(locked: boolean) => void>()
-/** Whether the device has a lock of its own; without one, locking would only shut the person out. */
-let deviceHasLock = true
+/** Whether the device has a lock of its own, false until `available()` answers; without one, locking would only shut the person out. */
+let deviceHasLock = false
+
+/** For tests: sets whether the device has a lock of its own and puts the lock down. */
+export function resetLockGateForTests(has = false): void {
+  deviceHasLock = has
+  setCurrent(false)
+}
 
 export function isLocked(): boolean {
   return current
@@ -140,6 +146,11 @@ export function LockGate({ children }: { children: ReactNode }) {
       void open()
     }
     if (p.kind === 'phone') {
+      // A phone can lose its own PIN after the lock was turned on: «close now» waits for the answer.
+      void p
+        .available()
+        .then((has) => void (alive && (hasLock.current = deviceHasLock = has)))
+        .catch(() => {})
       void p
         .state()
         .then((s) => {
