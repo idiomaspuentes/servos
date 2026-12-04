@@ -16,6 +16,7 @@ import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -39,20 +40,22 @@ public class LockPlugin extends Plugin {
     private SharedPreferences prefs;
     private volatile boolean locked = false;
     /** The first start after `load()` is the app opening, not coming back. */
-    private boolean fresh = true;
-    private boolean screenWentOff = false;
+    private volatile boolean fresh = true;
+    private volatile boolean screenWentOff = false;
     /** When Servos was left (uptime), or -1. */
-    private long leftAt = -1;
+    private volatile long leftAt = -1;
     /** A dialog of Servos (the credential, saving, sharing) is open: leaving for it does not count. */
-    private boolean dialogOpen = false;
-    private boolean asking = false;
+    private volatile boolean dialogOpen = false;
+    private volatile boolean asking = false;
     private View cover;
 
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            // Only while the lock is on, so a stale mark does not lock later for nothing.
+            if (!isOn()) return;
             screenWentOff = true;
-            if (isOn() && hasDeviceLock()) lock();
+            if (hasDeviceLock()) lock();
         }
     };
 
@@ -73,6 +76,7 @@ public class LockPlugin extends Plugin {
             getContext().unregisterReceiver(screenOff);
         } catch (IllegalArgumentException ignored) {
         }
+        asking = false;
         super.handleOnDestroy();
     }
 
@@ -89,6 +93,8 @@ public class LockPlugin extends Plugin {
             fresh = false;
             return;
         }
+        // A dialog of Servos has ended by the time the app is back in front, even if the page died before saying so.
+        dialogOpen = false;
         boolean away = leftAt >= 0 && SystemClock.elapsedRealtime() - leftAt > margin();
         boolean off = screenWentOff;
         leftAt = -1;
@@ -109,16 +115,25 @@ public class LockPlugin extends Plugin {
         view.setBackgroundColor(getContext().getSharedPreferences("servos.ventana", Context.MODE_PRIVATE).getInt("ground", Color.BLACK));
         // It takes the touches: nothing under it can be reached.
         view.setClickable(true);
-        view.setFocusable(true);
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         ((ViewGroup) getActivity().getWindow().getDecorView()).addView(
             view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cover = view;
+        hideFromReaders(true);
     }
 
     private void hideCover() {
         if (cover == null) return;
         ((ViewGroup) getActivity().getWindow().getDecorView()).removeView(cover);
         cover = null;
+        hideFromReaders(false);
+    }
+
+    /** While the cover is up, screen readers do not reach the page under it; the page's own lock view is read once it is gone. */
+    private void hideFromReaders(boolean hide) {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        getBridge().getWebView().setImportantForAccessibility(
+            hide ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     private boolean isOn() {
@@ -161,6 +176,7 @@ public class LockPlugin extends Plugin {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         boolean secure = Boolean.TRUE.equals(call.getBoolean("secure", false));
         Long margin = call.getLong("margin", 60_000L);
+        screenWentOff = false;
         prefs.edit().putBoolean("on", on).putLong("margin", margin == null ? 60_000L : margin).putBoolean("secure", secure).apply();
         getActivity().runOnUiThread(() -> {
             applySecure(getActivity(), secure);
@@ -208,37 +224,44 @@ public class LockPlugin extends Plugin {
             call.resolve(out);
             return;
         }
+        // Stopped (after a screen-off, say): the prompt may refuse to launch and never call back, so do not start it.
+        if (!getActivity().getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+            out.put("passed", false);
+            call.resolve(out);
+            return;
+        }
         String reason = call.getString("reason", "Servos");
         // On Android 7 to 10 the credential opens another activity: that is not leaving.
         asking = true;
         getActivity().runOnUiThread(() -> {
-            BiometricPrompt prompt = new BiometricPrompt((FragmentActivity) getActivity(), ContextCompat.getMainExecutor(getContext()),
-                new BiometricPrompt.AuthenticationCallback() {
-                    @Override
-                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                        asking = false;
-                        locked = false;
-                        hideCover();
-                        JSObject passed = new JSObject();
-                        passed.put("passed", true);
-                        call.resolve(passed);
-                    }
-
-                    // Cancel or error closes the prompt; a wrong finger (onAuthenticationFailed) does not, so it is not handled.
-                    @Override
-                    public void onAuthenticationError(int code, CharSequence message) {
-                        asking = false;
-                        JSObject failed = new JSObject();
-                        failed.put("passed", false);
-                        call.resolve(failed);
-                    }
-                });
-            // No negative button: it is not allowed together with the device credential.
-            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                .setTitle(reason == null || reason.isEmpty() ? "Servos" : reason)
-                .setAllowedAuthenticators(ALLOWED)
-                .build();
             try {
+                BiometricPrompt prompt = new BiometricPrompt((FragmentActivity) getActivity(), ContextCompat.getMainExecutor(getContext()),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            asking = false;
+                            locked = false;
+                            screenWentOff = false;
+                            hideCover();
+                            JSObject passed = new JSObject();
+                            passed.put("passed", true);
+                            call.resolve(passed);
+                        }
+
+                        // Cancel or error closes the prompt; a wrong finger (onAuthenticationFailed) does not, so it is not handled.
+                        @Override
+                        public void onAuthenticationError(int code, CharSequence message) {
+                            asking = false;
+                            JSObject failed = new JSObject();
+                            failed.put("passed", false);
+                            call.resolve(failed);
+                        }
+                    });
+                // No negative button: it is not allowed together with the device credential.
+                BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(reason == null || reason.isEmpty() ? "Servos" : reason)
+                    .setAllowedAuthenticators(ALLOWED)
+                    .build();
                 prompt.authenticate(info);
             } catch (RuntimeException e) {
                 asking = false;
