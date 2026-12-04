@@ -1287,5 +1287,7 @@
   "ayudas.noSePudoBuscar": "Não foi possível buscar agora. Tente de novo.",
   "ayudas.versiculoNoLlego": "Não foi possível ler este versículo neste aparelho.",
   "buscar.antesUnoPaquete": "Em {libro} ainda não dá para buscar: veio num pacote de antes. Vai dar quando chegar de novo num pacote novo, de outro aparelho.",
-  "buscar.antesVariosPaquete": "Em {libros} ainda não dá para buscar: vieram em pacotes de antes. Vai dar quando chegarem de novo num pacote novo, de outro aparelho."
+  "buscar.antesVariosPaquete": "Em {libros} ainda não dá para buscar: vieram em pacotes de antes. Vai dar quando chegarem de novo num pacote novo, de outro aparelho.",
+  "bloqueo.abrir": "Abrir",
+  "bloqueo.motivo": "Para abrir o seu trabalho"
 }

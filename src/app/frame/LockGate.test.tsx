@@ -1,0 +1,72 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import es from '../i18n/es.json'
+import { holdArrivals } from './arriving'
+import { isLocked, lockedAtStart, LockGate, LockView } from './LockGate'
+import { lockPlatform, saveLockSettings, setLockPlatform, type LockPlatform } from './lock'
+
+vi.mock('../i18n/i18n', () => ({
+  useT: () => (key: string) => (es as Record<string, string>)[key] ?? key,
+}))
+
+const platform = (over: Partial<LockPlatform> = {}): LockPlatform => ({
+  kind: 'web',
+  available: async () => false,
+  ask: async () => false,
+  setSettings: async () => {},
+  onLock: () => () => {},
+  painted: async () => {},
+  dialog: () => {},
+  state: async () => null,
+  ...over,
+})
+
+beforeEach(() => {
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+  })
+  setLockPlatform(platform())
+})
+afterEach(() => holdArrivals(false))
+
+describe('the lock screen', () => {
+  it('the view only has the mark and Abrir', () => {
+    const html = renderToStaticMarkup(<LockView onOpen={() => {}} />)
+    expect(html).toContain('Abrir')
+    expect(html).toContain('brand-mark')
+    expect(html).not.toMatch(/Servos/i)
+  })
+
+  it('locked at start covers and leaves the app inert', () => {
+    saveLockSettings({ on: true })
+    const html = renderToStaticMarkup(
+      <LockGate>
+        <p>Jonás</p>
+      </LockGate>
+    )
+    expect(html).toContain('lock-view')
+    expect(html).toMatch(/<div[^>]*inert=""[^>]*aria-hidden="true"[^>]*><p>Jonás<\/p>/)
+    expect(isLocked()).toBe(true)
+  })
+
+  it('off does not cover', () => {
+    const html = renderToStaticMarkup(
+      <LockGate>
+        <p>Jonás</p>
+      </LockGate>
+    )
+    expect(html).not.toContain('lock-view')
+    expect(html).not.toContain('inert')
+    expect(isLocked()).toBe(false)
+  })
+
+  it('on the phone the native side decides: not locked at start by the page', () => {
+    setLockPlatform(platform({ kind: 'phone' }))
+    saveLockSettings({ on: true })
+    expect(lockedAtStart()).toBe(false)
+    expect(lockPlatform().kind).toBe('phone')
+  })
+})

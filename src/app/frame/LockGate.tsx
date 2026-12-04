@@ -1,0 +1,236 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useT } from '../i18n/i18n'
+import { holdArrivals } from './arriving'
+import { BrandMark } from './BrandMark'
+import {
+  adoptLockSettings,
+  leaving,
+  lockPlatform,
+  lockSettings,
+  locksOn,
+  withDialog,
+  type LockEvent,
+} from './lock'
+
+/**
+ * The lock screen that covers the whole app (design: the lock and no-screenshots). On the phone the native side
+ * decides when to lock and the page only draws the cover; on the computer the page decides, with `locksOn`.
+ */
+
+/** Whether the lock is up now; kept in sync with the gate, for what lives outside React (the phone's back button). */
+let current = false
+const gates = new Set<(locked: boolean) => void>()
+
+export function isLocked(): boolean {
+  return current
+}
+
+/** Sets the module's state, and keeps what arrives held while locked: synchronously, before any child's effect. */
+function setCurrent(locked: boolean): void {
+  current = locked
+  holdArrivals(locked)
+}
+
+/** On the phone the native side tells whether it starts locked (`state()`), so the page does not guess. */
+export function lockedAtStart(): boolean {
+  return lockPlatform().kind !== 'phone' && lockSettings().on
+}
+
+/** Locks now (the lock settings' «close Servos now»). */
+export function lockNow(): void {
+  if (!gates.size) setCurrent(true)
+  else gates.forEach((apply) => apply(true))
+}
+
+/** The view: the mark and a button to open, nothing else (what is behind is not named). */
+export function LockView({ onOpen }: { onOpen(): void }) {
+  const t = useT()
+  return (
+    <div className="lock-view" role="dialog" aria-modal="true" aria-label={t('bloqueo.abrir')}>
+      <BrandMark />
+      <button type="button" className="button-primary lock-open" autoFocus onClick={onOpen}>
+        {t('bloqueo.abrir')}
+      </button>
+    </div>
+  )
+}
+
+/** Two painted frames: the lock view is really on the screen. */
+function afterPaint(run: () => void): () => void {
+  if (typeof requestAnimationFrame !== 'function') {
+    run()
+    return () => {}
+  }
+  let second = 0
+  const first = requestAnimationFrame(() => {
+    second = requestAnimationFrame(run)
+  })
+  return () => {
+    cancelAnimationFrame(first)
+    if (second) cancelAnimationFrame(second)
+  }
+}
+
+/** React 18 has no `inert` prop: an empty attribute is what the browser reads. */
+const INERT = { inert: '' } as Record<string, string>
+
+export function LockGate({ children }: { children: ReactNode }) {
+  const t = useT()
+  const [locked, setLocked] = useState(() => {
+    const start = lockedAtStart()
+    setCurrent(start)
+    return start
+  })
+  const hasLock = useRef(true)
+  const lastUse = useRef(Date.now())
+  const asked = useRef(false)
+
+  const apply = useCallback((value: boolean) => {
+    setCurrent(value)
+    setLocked(value)
+  }, [])
+
+  const open = useCallback(async () => {
+    const p = lockPlatform()
+    let ok = false
+    try {
+      ok = await withDialog(() => p.ask(t('bloqueo.motivo')))
+    } catch {
+      /* the lock view stays with «Abrir» */
+    }
+    if (ok) {
+      lastUse.current = Date.now()
+      apply(false)
+    }
+  }, [apply, t])
+
+  useEffect(() => {
+    gates.add(apply)
+    return () => void gates.delete(apply)
+  }, [apply])
+
+  // The lock view is on the screen: the phone's native cover may go. (Desktop and web: a no-op.)
+  useEffect(() => {
+    if (!locked) return
+    return afterPaint(() => void lockPlatform().painted().catch(() => {}))
+  }, [locked])
+
+  // At the start: the phone's native side says whether it is locked; the others find out if the device has a lock.
+  useEffect(() => {
+    const p = lockPlatform()
+    let alive = true
+    const askOnce = () => {
+      if (asked.current) return
+      asked.current = true
+      void open()
+    }
+    if (p.kind === 'phone') {
+      void p
+        .state()
+        .then((s) => {
+          if (!alive || !s) return
+          adoptLockSettings({ on: s.on, margin: s.margin, secure: s.secure })
+          if (s.locked) {
+            apply(true)
+            askOnce()
+          }
+        })
+        .catch(() => {})
+    } else if (current) {
+      void p
+        .available()
+        .then((has) => {
+          if (!alive) return
+          hasLock.current = has
+          if (!has) apply(false)
+          else askOnce()
+        })
+        .catch(() => alive && apply(false))
+    } else {
+      void p
+        .available()
+        .then((has) => void (alive && (hasLock.current = has)))
+        .catch(() => {})
+    }
+    return () => {
+      alive = false
+    }
+    // Once, at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const p = lockPlatform()
+    const lockIf = (e: LockEvent): boolean => {
+      const lock = locksOn(e, lockSettings(), hasLock.current, leaving.leftAt())
+      leaving.see(e)
+      if (lock) apply(true)
+      return lock
+    }
+    const stops: Array<() => void> = []
+
+    if (p.kind === 'phone') {
+      // The native side decided: its events lock without asking `locksOn`.
+      stops.push(p.onLock(() => apply(true)))
+      // A lost «lock» event must not leave the native cover stuck: ask again on coming back into view.
+      const onVisible = () => {
+        if (document.visibilityState !== 'visible') return
+        void p
+          .state()
+          .then((s) => {
+            if (!s) return
+            adoptLockSettings({ on: s.on, margin: s.margin, secure: s.secure })
+            if (!s.locked) return
+            if (current) afterPaint(() => void p.painted().catch(() => {}))
+            else apply(true)
+          })
+          .catch(() => {})
+      }
+      document.addEventListener('visibilitychange', onVisible)
+      stops.push(() => document.removeEventListener('visibilitychange', onVisible))
+    } else {
+      stops.push(p.onLock(() => void lockIf({ kind: 'sessionLocked' })))
+      if (p.kind === 'desktop') {
+        // Leaving is whichever comes first of blur or hidden; coming back, of focus or visible.
+        let away = false
+        const left = () => {
+          if (away) return
+          away = true
+          lockIf({ kind: 'left', at: Date.now() })
+        }
+        const back = () => {
+          if (!away) return
+          away = false
+          lockIf({ kind: 'back', at: Date.now() })
+        }
+        const onVisibility = () => (document.visibilityState === 'hidden' ? left() : back())
+        document.addEventListener('visibilitychange', onVisibility)
+        window.addEventListener('blur', left)
+        window.addEventListener('focus', back)
+        const used = () => void (lastUse.current = Date.now())
+        const usage = ['keydown', 'pointerdown', 'pointermove', 'touchstart'] as const
+        usage.forEach((n) => window.addEventListener(n, used, { passive: true }))
+        const clock = setInterval(() => {
+          if (!current) lockIf({ kind: 'idle', since: lastUse.current, now: Date.now() })
+        }, 15_000)
+        stops.push(() => {
+          document.removeEventListener('visibilitychange', onVisibility)
+          window.removeEventListener('blur', left)
+          window.removeEventListener('focus', back)
+          usage.forEach((n) => window.removeEventListener(n, used))
+          clearInterval(clock)
+        })
+      }
+    }
+    return () => stops.forEach((stop) => stop())
+  }, [apply])
+
+  return (
+    <>
+      <div className="lock-content" aria-hidden={locked ? 'true' : undefined} {...(locked ? INERT : {})}>
+        {children}
+      </div>
+      {locked && <LockView onOpen={() => void open()} />}
+    </>
+  )
+}

@@ -31,6 +31,19 @@ export function lockSettings(): LockSettings {
 
 /** Keeps the change, tells the listeners and the platform (without waiting for it). */
 export function saveLockSettings(change: Partial<LockSettings>): void {
+  const next = keep(change)
+  void lockPlatform().setSettings(next).catch(() => {})
+}
+
+/**
+ * Takes in what the platform says (the phone's native side decides), keeping it and telling the listeners but not
+ * handing it back to the platform.
+ */
+export function adoptLockSettings(change: Partial<LockSettings>): void {
+  keep(change)
+}
+
+function keep(change: Partial<LockSettings>): LockSettings {
   const next = { ...lockSettings(), ...change }
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
@@ -38,7 +51,7 @@ export function saveLockSettings(change: Partial<LockSettings>): void {
     /* kept for this visit */
   }
   listeners.forEach((fn) => fn())
-  void lockPlatform().setSettings(next).catch(() => {})
+  return next
 }
 
 /** Tells when the lock settings change; gives back how to stop. */
@@ -94,6 +107,10 @@ export function trackLeaving(): { see(e: LockEvent): void; leftAt(): number | nu
   }
 }
 
+/** One tracker for the page, so the lock screen and the dialogs of Servos see the same leaving. */
+const tracker = trackLeaving()
+export const leaving = tracker
+
 export interface LockPlatform {
   kind: 'phone' | 'desktop' | 'web'
   available(): Promise<boolean>
@@ -105,6 +122,8 @@ export interface LockPlatform {
   painted(): Promise<void>
   /** A dialog of Servos (the credential, saving, sharing) is open: leaving for it does not count. */
   dialog(open: boolean): void
+  /** Phone: what the native side decided (locked now, and the settings it holds); the others: null. */
+  state(): Promise<{ locked: boolean; on: boolean; margin: Margin; secure: boolean } | null>
 }
 
 const web: LockPlatform = {
@@ -115,6 +134,7 @@ const web: LockPlatform = {
   onLock: () => () => {},
   painted: async () => {},
   dialog: () => {},
+  state: async () => null,
 }
 
 let platform: LockPlatform = web
@@ -125,4 +145,16 @@ export function setLockPlatform(p: LockPlatform): void {
 
 export function lockPlatform(): LockPlatform {
   return platform
+}
+
+/** Runs a dialog of Servos (the credential, saving, sharing): leaving for it does not count as leaving. */
+export async function withDialog<T>(run: () => Promise<T>): Promise<T> {
+  platform.dialog(true)
+  tracker.see({ kind: 'dialogOpened' })
+  try {
+    return await run()
+  } finally {
+    tracker.see({ kind: 'dialogClosed' })
+    platform.dialog(false)
+  }
 }

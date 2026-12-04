@@ -267,6 +267,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .header-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 750; font-size: 1.1rem; padding-inline: 0.25rem; letter-spacing: -0.01em; }
 /* The book that speaks, alone and in the accent, about 1.3 times the name's capital height */
+.lock-content { display: contents; }
+/* The lock screen: over everything, sheets (10) and the test-mode bar (40) included. */
+.lock-view { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rem; padding: 1.5rem; background: var(--bg); color: var(--text); }
+.lock-view .brand-mark { width: 5rem; }
+.lock-view .lock-open { width: min(100%, 16rem); }
 .brand-mark { flex: none; width: 1.45rem; height: auto; aspect-ratio: 42 / 32; color: var(--accent); }
 .header-person-chip { grid-column: 3; }
 

@@ -1287,5 +1287,7 @@
   "ayudas.noSePudoBuscar": "Could not search now. Try again.",
   "ayudas.versiculoNoLlego": "This verse could not be read on this device.",
   "buscar.antesUnoPaquete": "{libro} cannot be searched yet: it came in an earlier pack. It can be once it comes again in a new pack, from another device.",
-  "buscar.antesVariosPaquete": "{libros} cannot be searched yet: they came in earlier packs. They can be once they come again in a new pack, from another device."
+  "buscar.antesVariosPaquete": "{libros} cannot be searched yet: they came in earlier packs. They can be once they come again in a new pack, from another device.",
+  "bloqueo.abrir": "Open",
+  "bloqueo.motivo": "To open your work"
 }

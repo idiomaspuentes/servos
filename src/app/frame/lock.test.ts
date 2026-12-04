@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  adoptLockSettings,
+  leaving,
+  withDialog,
   lockPlatform,
   lockSettings,
   locksOn,
@@ -77,6 +80,7 @@ function webLike(): LockPlatform {
     onLock: () => () => {},
     painted: async () => {},
     dialog: () => {},
+    state: async () => null,
   }
 }
 
@@ -130,5 +134,39 @@ describe('trackLeaving', () => {
     t.see({ kind: 'dialogClosed' })
     t.see({ kind: 'left', at: 7 })
     expect(t.leftAt()).toBe(7)
+  })
+})
+
+describe('adopting and dialogs', () => {
+  it('adopting keeps and tells but does not hand back to the platform', () => {
+    const setSettings = vi.fn(() => Promise.resolve())
+    setLockPlatform({ ...webLike(), setSettings })
+    const fn = vi.fn()
+    const stop = onLockSettings(fn)
+    adoptLockSettings({ on: true, secure: true })
+    stop()
+    expect(lockSettings()).toMatchObject({ on: true, secure: true })
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(setSettings).not.toHaveBeenCalled()
+    setLockPlatform(webLike())
+  })
+
+  it('withDialog tells the platform and the tracker, even if it fails', async () => {
+    const dialog = vi.fn()
+    setLockPlatform({ ...webLike(), dialog })
+    let during: number | null = -1
+    await expect(
+      withDialog(async () => {
+        leaving.see({ kind: 'left', at: 5 })
+        during = leaving.leftAt()
+        throw new Error('x')
+      })
+    ).rejects.toThrow('x')
+    expect(during).toBeNull()
+    expect(dialog.mock.calls).toEqual([[true], [false]])
+    leaving.see({ kind: 'left', at: 8 })
+    expect(leaving.leftAt()).toBe(8)
+    leaving.see({ kind: 'back', at: 9 })
+    setLockPlatform(webLike())
   })
 })
