@@ -140,9 +140,15 @@ los textos del sistema sin «Biblia» (A), lo de `cache/compartir` se borra pasa
 compartir (B), y las apps recientes sin foto (C). En Ajustes del proyecto, «Olvidar la contraseña en este
 teléfono» (solo cuando el aparato la tiene): lo próximo que se comparta, reciba o copie la pide otra vez.
 
-**Después**, en este orden: el **bloqueo** (G) con su tarjeta y la opción **sin capturas** (H), porque cubren el
-teléfono que alguien toma; el repositorio privado al publicar (K) y la línea de Door43 (D); y al final el **nombre e ícono
-discretos** (I) y lo de después de recibir (J).
+**Hecho** (4 dic 2026, rama `claude/bloqueo-37`, issue #37): el **bloqueo** (G) y **sin capturas** (H). En el teléfono
+(Android) y en Windows, Servos pide el bloqueo del propio aparato (huella, PIN, Windows Hello) al abrirse y al volver
+tras un tiempo a elegir (enseguida, 1 minuto, 5 minutos). Se ofrece una vez en una tarjeta en los proyectos «Solo el
+equipo», se elige en el menú de la persona, en «Al abrir Servos», y «Cerrar Servos ahora» lo pide de inmediato. «Sin
+capturas» impide capturas y grabaciones de pantalla. En el navegador no hay bloqueo, y no hay PIN por persona (decidido
+en #42). Diseño: `docs/superpowers/specs/2026-12-04-bloqueo-y-sin-capturas-design.md`.
+
+**Después**, en este orden: el repositorio privado al publicar (K) y la línea de Door43 (D); y al final el **nombre e
+ícono discretos** (I) y lo de después de recibir (J).
 
 ## 6. Decidido con Abel (18 de octubre)
 
