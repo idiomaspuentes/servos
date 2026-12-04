@@ -169,4 +169,21 @@ describe('adopting and dialogs', () => {
     leaving.see({ kind: 'back', at: 9 })
     setLockPlatform(webLike())
   })
+
+  it('withDialog is counted: two at once open and close the platform once', async () => {
+    const dialog = vi.fn()
+    setLockPlatform({ ...webLike(), dialog })
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const a = withDialog(() => gate)
+    const b = withDialog(() => gate)
+    expect(dialog.mock.calls).toEqual([[true]])
+    release()
+    await Promise.all([a, b])
+    expect(dialog.mock.calls).toEqual([[true], [false]])
+    leaving.see({ kind: 'left', at: 3 })
+    expect(leaving.leftAt()).toBe(3)
+    leaving.see({ kind: 'back', at: 4 })
+    setLockPlatform(webLike())
+  })
 })

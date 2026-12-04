@@ -147,14 +147,23 @@ export function lockPlatform(): LockPlatform {
   return platform
 }
 
-/** Runs a dialog of Servos (the credential, saving, sharing): leaving for it does not count as leaving. */
+let dialogs = 0
+
+/**
+ * Runs a dialog of Servos (the credential, saving, sharing): leaving for it does not count as leaving. Counted, so two
+ * at once tell the platform and the tracker only when the first opens and the last closes.
+ */
 export async function withDialog<T>(run: () => Promise<T>): Promise<T> {
-  platform.dialog(true)
-  tracker.see({ kind: 'dialogOpened' })
+  if (dialogs++ === 0) {
+    platform.dialog(true)
+    tracker.see({ kind: 'dialogOpened' })
+  }
   try {
     return await run()
   } finally {
-    tracker.see({ kind: 'dialogClosed' })
-    platform.dialog(false)
+    if (--dialogs === 0) {
+      tracker.see({ kind: 'dialogClosed' })
+      platform.dialog(false)
+    }
   }
 }

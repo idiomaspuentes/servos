@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '../i18n/i18n'
 import { holdArrivals } from './arriving'
@@ -20,6 +21,8 @@ import {
 /** Whether the lock is up now; kept in sync with the gate, for what lives outside React (the phone's back button). */
 let current = false
 const gates = new Set<(locked: boolean) => void>()
+/** Whether the device has a lock of its own; without one, locking would only shut the person out. */
+let deviceHasLock = true
 
 export function isLocked(): boolean {
   return current
@@ -38,6 +41,7 @@ export function lockedAtStart(): boolean {
 
 /** Locks now (the lock settings' «close Servos now»). */
 export function lockNow(): void {
+  if (!deviceHasLock || lockPlatform().kind === 'web') return
   if (!gates.size) setCurrent(true)
   else gates.forEach((apply) => apply(true))
 }
@@ -74,6 +78,11 @@ function afterPaint(run: () => void): () => void {
 /** React 18 has no `inert` prop: an empty attribute is what the browser reads. */
 const INERT = { inert: '' } as Record<string, string>
 
+/** The view in its own place on the body (above sheets, which sit there too); inline where there is no page. */
+function placed(view: ReactNode): ReactNode {
+  return typeof document === 'undefined' ? view : createPortal(view, document.body)
+}
+
 export function LockGate({ children }: { children: ReactNode }) {
   const t = useT()
   const [locked, setLocked] = useState(() => {
@@ -84,6 +93,7 @@ export function LockGate({ children }: { children: ReactNode }) {
   const hasLock = useRef(true)
   const lastUse = useRef(Date.now())
   const asked = useRef(false)
+  const pending = useRef(false)
 
   const apply = useCallback((value: boolean) => {
     setCurrent(value)
@@ -91,12 +101,17 @@ export function LockGate({ children }: { children: ReactNode }) {
   }, [])
 
   const open = useCallback(async () => {
+    // One prompt at a time: a tap on «Abrir» while the first one is open does not make a second.
+    if (pending.current) return
+    pending.current = true
     const p = lockPlatform()
     let ok = false
     try {
       ok = await withDialog(() => p.ask(t('bloqueo.motivo')))
     } catch {
       /* the lock view stays with «Abrir» */
+    } finally {
+      pending.current = false
     }
     if (ok) {
       lastUse.current = Date.now()
@@ -141,7 +156,7 @@ export function LockGate({ children }: { children: ReactNode }) {
         .available()
         .then((has) => {
           if (!alive) return
-          hasLock.current = has
+          hasLock.current = deviceHasLock = has
           if (!has) apply(false)
           else askOnce()
         })
@@ -149,7 +164,7 @@ export function LockGate({ children }: { children: ReactNode }) {
     } else {
       void p
         .available()
-        .then((has) => void (alive && (hasLock.current = has)))
+        .then((has) => void (alive && (hasLock.current = deviceHasLock = has)))
         .catch(() => {})
     }
     return () => {
@@ -158,6 +173,27 @@ export function LockGate({ children }: { children: ReactNode }) {
     // Once, at mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Sheets are portals on the body, outside the app's container: while locked, everything else on the body is inert
+  // and hidden to readers too. Only what this sets is restored.
+  useEffect(() => {
+    if (!locked) return
+    const set: Array<{ el: Element; inert: boolean; hidden: boolean }> = []
+    for (const el of Array.from(document.body.children)) {
+      if (el.classList.contains('lock-view')) continue
+      const inert = !el.hasAttribute('inert')
+      const hidden = !el.hasAttribute('aria-hidden')
+      if (inert) el.setAttribute('inert', '')
+      if (hidden) el.setAttribute('aria-hidden', 'true')
+      if (inert || hidden) set.push({ el, inert, hidden })
+    }
+    return () => {
+      for (const { el, inert, hidden } of set) {
+        if (inert) el.removeAttribute('inert')
+        if (hidden) el.removeAttribute('aria-hidden')
+      }
+    }
+  }, [locked])
 
   useEffect(() => {
     const p = lockPlatform()
@@ -230,7 +266,7 @@ export function LockGate({ children }: { children: ReactNode }) {
       <div className="lock-content" aria-hidden={locked ? 'true' : undefined} {...(locked ? INERT : {})}>
         {children}
       </div>
-      {locked && <LockView onOpen={() => void open()} />}
+      {locked && placed(<LockView onOpen={() => void open()} />)}
     </>
   )
 }
