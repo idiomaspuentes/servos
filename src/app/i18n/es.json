@@ -1293,6 +1293,7 @@
   "bloqueo.fila": "Al abrir Servos",
   "bloqueo.filaAyuda": "Pedir la huella o el PIN, capturas",
   "bloqueo.filaAyuda.computadora": "Pedir Windows Hello, capturas",
+  "bloqueo.filaAyuda.web": "Solo en la app",
   "bloqueo.cerrarAhora": "Cerrar Servos ahora",
   "bloqueo.hojaTitulo": "Al abrir Servos",
   "bloqueo.pedir": "Pedir la huella o el PIN",

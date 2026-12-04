@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react'
 import { Switch } from '../frame/Actions'
-import { lockPlatform, lockSettings, MARGINS, onLockSettings, saveLockSettings, withDialog, type LockPlatform, type LockSettings } from '../frame/lock'
+import { lockPlatform, lockSettings, MARGINS, onLockSettings, saveLockSettings, withCredential, type LockPlatform, type LockSettings } from '../frame/lock'
 import { Sheet } from '../frame/Sheet'
 import { baseText, useT } from '../i18n/i18n'
 import type { Privacy } from '../projects/model'
@@ -17,11 +17,6 @@ export function lockCardShows(projectPrivacy: Privacy, s: LockSettings, kind: Lo
   return projectPrivacy === 'equipo' && !s.on && !s.offered && kind !== 'web'
 }
 
-/**
- * Turns the lock on or off. Both ask for the device's own credential first, and the setting is kept only if it passes.
- * A device with no lock of its own cannot ask: turning off then keeps without asking, and turning on cannot be done.
- * Gives whether the lock now is as asked.
- */
 let switching = false
 
 /** Whether a `switchLock` is running now (its credential prompt is open). */
@@ -29,6 +24,11 @@ export function isSwitching(): boolean {
   return switching
 }
 
+/**
+ * Turns the lock on or off. Both ask for the device's own credential first, and the setting is kept only if it passes.
+ * A device with no lock of its own cannot ask: turning off then keeps without asking, and turning on cannot be done.
+ * Gives whether the lock now is as asked.
+ */
 export async function switchLock(on: boolean, reason = baseText('es', 'bloqueo.motivo') ?? ''): Promise<boolean> {
   // One prompt at a time: a second tap while the first is open does not make another.
   if (switching) return false
@@ -55,7 +55,7 @@ async function run(on: boolean, reason: string): Promise<boolean> {
   }
   let passed = false
   try {
-    passed = await withDialog(() => p.ask(reason))
+    passed = await withCredential(() => p.ask(reason))
   } catch {
     /* not passed */
   }

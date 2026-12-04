@@ -9,7 +9,7 @@ import {
   lockPlatform,
   lockSettings,
   locksOn,
-  withDialog,
+  withCredential,
   type LockEvent,
 } from './lock'
 
@@ -43,6 +43,11 @@ function setCurrent(locked: boolean): void {
 /** On the phone the native side tells whether it starts locked (`state()`), so the page does not guess. */
 export function lockedAtStart(): boolean {
   return lockPlatform().kind !== 'phone' && lockSettings().on
+}
+
+/** Whether the device has a lock of its own, as the gate knows it (false until `available()` answers). */
+export function deviceHasOwnLock(): boolean {
+  return deviceHasLock
 }
 
 /** Locks now (the lock settings' «close Servos now»). */
@@ -113,7 +118,7 @@ export function LockGate({ children }: { children: ReactNode }) {
     const p = lockPlatform()
     let ok = false
     try {
-      ok = await withDialog(() => p.ask(t('bloqueo.motivo')))
+      ok = await withCredential(() => p.ask(t('bloqueo.motivo')))
     } catch {
       /* the lock view stays with «Abrir» */
     } finally {
@@ -186,30 +191,36 @@ export function LockGate({ children }: { children: ReactNode }) {
   }, [])
 
   // Sheets are portals on the body, outside the app's container: while locked, everything else on the body is inert
-  // and hidden to readers too. Only what this sets is restored.
+  // and hidden to readers too, also what is added after locking. Only what this sets is restored.
   useEffect(() => {
     if (!locked) return
-    const set: Array<{ el: Element; inert: boolean; hidden: boolean }> = []
-    for (const el of Array.from(document.body.children)) {
-      if (el.classList.contains('lock-view')) continue
+    const set = new Map<Element, { inert: boolean; hidden: boolean }>()
+    const hide = (el: Element) => {
+      if (el.classList.contains('lock-view') || set.has(el)) return
       const inert = !el.hasAttribute('inert')
       const hidden = !el.hasAttribute('aria-hidden')
       if (inert) el.setAttribute('inert', '')
       if (hidden) el.setAttribute('aria-hidden', 'true')
-      if (inert || hidden) set.push({ el, inert, hidden })
+      if (inert || hidden) set.set(el, { inert, hidden })
     }
+    Array.from(document.body.children).forEach(hide)
+    const watch = new MutationObserver((changes) => {
+      for (const c of changes) c.addedNodes.forEach((n) => n instanceof Element && hide(n))
+    })
+    watch.observe(document.body, { childList: true })
     return () => {
-      for (const { el, inert, hidden } of set) {
+      watch.disconnect()
+      set.forEach(({ inert, hidden }, el) => {
         if (inert) el.removeAttribute('inert')
         if (hidden) el.removeAttribute('aria-hidden')
-      }
+      })
     }
   }, [locked])
 
   useEffect(() => {
     const p = lockPlatform()
     const lockIf = (e: LockEvent): boolean => {
-      const lock = locksOn(e, lockSettings(), hasLock.current, leaving.leftAt())
+      const lock = locksOn(e, lockSettings(), hasLock.current, leaving.leftAt(), leaving.dialogLeft())
       leaving.see(e)
       if (lock) apply(true)
       return lock
@@ -218,7 +229,8 @@ export function LockGate({ children }: { children: ReactNode }) {
 
     if (p.kind === 'phone') {
       // The native side decided: its events lock without asking `locksOn`.
-      stops.push(p.onLock(() => apply(true)))
+      // Already locked: the native side put up a new cover, which still has to come down onto the lock view.
+      stops.push(p.onLock(() => (current ? void afterPaint(() => void p.painted().catch(() => {})) : apply(true))))
       // A lost «lock» event must not leave the native cover stuck: ask again on coming back into view.
       const onVisible = () => {
         if (document.visibilityState !== 'visible') return
@@ -248,6 +260,7 @@ export function LockGate({ children }: { children: ReactNode }) {
         const back = () => {
           if (!away) return
           away = false
+          lastUse.current = Date.now()
           lockIf({ kind: 'back', at: Date.now() })
         }
         const onVisibility = () => (document.visibilityState === 'hidden' ? left() : back())
@@ -255,7 +268,7 @@ export function LockGate({ children }: { children: ReactNode }) {
         window.addEventListener('blur', left)
         window.addEventListener('focus', back)
         const used = () => void (lastUse.current = Date.now())
-        const usage = ['keydown', 'pointerdown', 'pointermove', 'touchstart'] as const
+        const usage = ['keydown', 'pointerdown', 'pointermove', 'touchstart', 'wheel'] as const
         usage.forEach((n) => window.addEventListener(n, used, { passive: true }))
         const clock = setInterval(() => {
           if (!current) lockIf({ kind: 'idle', since: lastUse.current, now: Date.now() })

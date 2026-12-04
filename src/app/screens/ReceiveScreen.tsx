@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { pickFile } from '../frame/lock'
 import { MenuRow } from '../frame/Sheet'
 import { useT } from '../i18n/i18n'
 import { bookName, type Project } from '../projects/model'
@@ -216,7 +217,7 @@ export function ReceiveScreen({
         {header}
         <main className="main">
           <p className="quiet">{t('recibir.ayuda')}</p>
-          <button type="button" className="button-primary" onClick={() => picker.current?.click()}>
+          <button type="button" className="button-primary" onClick={() => pickFile(picker.current)}>
             {t('recibir.elegir')}
           </button>
           <input

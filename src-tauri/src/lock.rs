@@ -31,6 +31,14 @@ pub fn saved_secure(app: &AppHandle) -> bool {
     file(app).and_then(|p| std::fs::read_to_string(p).ok()).map(|t| secure_from(&t)).unwrap_or(false)
 }
 
+/// Whether the device cannot ask at all (no Windows Hello set up, none present, or policy off): a locked Servos then
+/// opens, so nobody is shut out. The values are `UserConsentVerifierAvailability`: Available 0, DeviceNotPresent 1,
+/// NotConfiguredForUser 2, DisabledByPolicy 3, DeviceBusy 4. A busy device is only for now, so it still asks.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn cannot_ask(availability: i32) -> bool {
+    matches!(availability, 1..=3)
+}
+
 /// Whether the verification came out as `Verified` (0); every other result (cancelled, no device, locked out…) is no.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn verified(result: i32) -> bool {
@@ -89,6 +97,15 @@ mod win {
 
     pub fn ask(hwnd: isize, reason: &str) -> bool {
         winrt();
+        // Hello gone since the lock went up (PIN removed, policy): never lock someone out. A failed check counts too.
+        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.join()) {
+            Ok(a) if super::cannot_ask(a.0) => return true,
+            Ok(_) => {}
+            Err(e) => {
+                eprintln!("lock: Windows Hello availability failed while asking: {e}");
+                return true;
+            }
+        }
         let run = || -> windows::core::Result<bool> {
             let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
             let op: IAsyncOperation<UserConsentVerificationResult> =
@@ -177,6 +194,23 @@ mod tests {
         assert!(verified(windows::Security::Credentials::UI::UserConsentVerificationResult::Verified.0));
         for other in 1..=7 {
             assert!(!verified(other));
+        }
+    }
+
+    #[test]
+    fn sin_hello_se_abre_y_ocupado_pregunta() {
+        for gone in 1..=3 {
+            assert!(cannot_ask(gone));
+        }
+        assert!(!cannot_ask(0));
+        assert!(!cannot_ask(4));
+        #[cfg(windows)]
+        {
+            use windows::Security::Credentials::UI::UserConsentVerifierAvailability as A;
+            assert!(cannot_ask(A::DeviceNotPresent.0));
+            assert!(cannot_ask(A::NotConfiguredForUser.0));
+            assert!(cannot_ask(A::DisabledByPolicy.0));
+            assert!(!cannot_ask(A::DeviceBusy.0));
         }
     }
 

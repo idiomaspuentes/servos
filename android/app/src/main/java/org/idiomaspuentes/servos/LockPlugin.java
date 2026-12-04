@@ -44,8 +44,12 @@ public class LockPlugin extends Plugin {
     private volatile boolean screenWentOff = false;
     /** When Servos was left (uptime), or -1. */
     private volatile long leftAt = -1;
-    /** A dialog of Servos (the credential, saving, sharing) is open: leaving for it does not count. */
+    /** A dialog of Servos (saving, sharing, a file picker) is open; the credential prompt is `asking`. */
     private volatile boolean dialogOpen = false;
+    /** The leaving in `leftAt` was for such a dialog: coming back asks only after max(margin, grace). */
+    private volatile boolean leftForDialog = false;
+    /** After a dialog of Servos, the person is asked only if away longer than this (or the margin). */
+    private static final long DIALOG_GRACE_MS = 60_000L;
     private volatile boolean asking = false;
     private View cover;
 
@@ -83,7 +87,10 @@ public class LockPlugin extends Plugin {
     @Override
     protected void handleOnStop() {
         super.handleOnStop();
-        if (!dialogOpen && !asking) leftAt = SystemClock.elapsedRealtime();
+        // The credential prompt (Android 7 to 10 opens another activity) is not leaving; any other dialog is, with a grace time.
+        if (asking) return;
+        leftAt = SystemClock.elapsedRealtime();
+        leftForDialog = dialogOpen;
     }
 
     @Override
@@ -95,9 +102,11 @@ public class LockPlugin extends Plugin {
         }
         // A dialog of Servos has ended by the time the app is back in front, even if the page died before saying so.
         dialogOpen = false;
-        boolean away = leftAt >= 0 && SystemClock.elapsedRealtime() - leftAt > margin();
+        long limit = leftForDialog ? Math.max(margin(), DIALOG_GRACE_MS) : margin();
+        boolean away = leftAt >= 0 && SystemClock.elapsedRealtime() - leftAt > limit;
         boolean off = screenWentOff;
         leftAt = -1;
+        leftForDialog = false;
         screenWentOff = false;
         if ((away || off) && isOn() && hasDeviceLock()) lock();
     }
@@ -175,9 +184,11 @@ public class LockPlugin extends Plugin {
     public void setSettings(PluginCall call) {
         boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
         boolean secure = Boolean.TRUE.equals(call.getBoolean("secure", false));
-        Long margin = call.getLong("margin", 60_000L);
+        // `getLong` gives the default for a JSON integer; read the number whatever its kind, and keep only the three margins.
+        long asked = call.getData().optLong("margin", 60_000L);
+        long margin = (asked == 0L || asked == 60_000L || asked == 300_000L) ? asked : 60_000L;
         screenWentOff = false;
-        prefs.edit().putBoolean("on", on).putLong("margin", margin == null ? 60_000L : margin).putBoolean("secure", secure).apply();
+        prefs.edit().putBoolean("on", on).putLong("margin", margin).putBoolean("secure", secure).apply();
         getActivity().runOnUiThread(() -> {
             applySecure(getActivity(), secure);
             if (!on) {

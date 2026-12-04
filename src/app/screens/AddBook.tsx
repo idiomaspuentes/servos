@@ -7,6 +7,7 @@
  */
 
 import { useRef, useState } from 'react'
+import { pickFile } from '../frame/lock'
 import { useOnline } from '../frame/online'
 import { MenuRow, Sheet } from '../frame/Sheet'
 import { useI18n, useT } from '../i18n/i18n'
@@ -97,14 +98,14 @@ export function AddBookSheet({
               person={person}
               projectId={project.id}
               isNew={!has.has(found.code ?? '')}
-              onAgain={() => file.current?.click()}
+              onAgain={() => pickFile(file.current)}
               onBring={() => {
                 inProject(project.id, () => receiveBook(found.book, !has.has(found.code!), { from: person, at: `usfm:${found.id}`, person }))
                 onCreate(found.code!, 'traduccion')
               }}
             />
           ) : (
-            <MenuRow label={t('libroNuevo.usfm')} description={t('libroNuevo.usfmAyuda')} onClick={() => file.current?.click()} />
+            <MenuRow label={t('libroNuevo.usfm')} description={t('libroNuevo.usfmAyuda')} onClick={() => pickFile(file.current)} />
           )}
           <input
             ref={file}

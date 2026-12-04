@@ -1293,6 +1293,7 @@
   "bloqueo.fila": "When Servos opens",
   "bloqueo.filaAyuda": "Ask for the fingerprint or PIN, screenshots",
   "bloqueo.filaAyuda.computadora": "Ask for Windows Hello, screenshots",
+  "bloqueo.filaAyuda.web": "Only in the app",
   "bloqueo.cerrarAhora": "Close Servos now",
   "bloqueo.hojaTitulo": "When Servos opens",
   "bloqueo.pedir": "Ask for the fingerprint or PIN",

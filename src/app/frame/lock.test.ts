@@ -3,6 +3,8 @@ import {
   adoptLockSettings,
   leaving,
   withDialog,
+  withCredential,
+  DIALOG_GRACE_MS,
   lockPlatform,
   lockSettings,
   locksOn,
@@ -26,6 +28,8 @@ const events: LockEvent[] = [
   { kind: 'idle', since: 0, now: 999_000 },
   { kind: 'dialogOpened' },
   { kind: 'dialogClosed' },
+  { kind: 'credentialOpened' },
+  { kind: 'credentialClosed' },
 ]
 
 beforeEach(() => {
@@ -126,6 +130,15 @@ describe('when it locks', () => {
   })
 })
 
+describe('stored margin', () => {
+  it('a margin that is none of the three reads as one minute', () => {
+    localStorage.setItem('servos.bloqueo', JSON.stringify({ on: true, margin: 12 }))
+    expect(lockSettings().margin).toBe(60_000)
+    localStorage.setItem('servos.bloqueo', JSON.stringify({ on: true, margin: 300_000 }))
+    expect(lockSettings().margin).toBe(300_000)
+  })
+})
+
 describe('trackLeaving', () => {
   it('remembers when it was left and forgets on coming back', () => {
     const t = trackLeaving()
@@ -136,14 +149,43 @@ describe('trackLeaving', () => {
     expect(t.leftAt()).toBeNull()
   })
 
-  it('a dialog of Servos does not count as leaving', () => {
+  it('the credential prompt does not count as leaving', () => {
+    const t = trackLeaving()
+    t.see({ kind: 'credentialOpened' })
+    t.see({ kind: 'left', at: 5 })
+    expect(t.leftAt()).toBeNull()
+    t.see({ kind: 'credentialClosed' })
+    t.see({ kind: 'left', at: 7 })
+    expect(t.leftAt()).toBe(7)
+    expect(t.dialogLeft()).toBe(false)
+  })
+
+  it('another dialog of Servos is recorded, marked as a dialog leaving', () => {
     const t = trackLeaving()
     t.see({ kind: 'dialogOpened' })
     t.see({ kind: 'left', at: 5 })
-    expect(t.leftAt()).toBeNull()
+    expect(t.leftAt()).toBe(5)
+    expect(t.dialogLeft()).toBe(true)
+    t.see({ kind: 'back', at: 9 })
+    expect(t.dialogLeft()).toBe(false)
     t.see({ kind: 'dialogClosed' })
-    t.see({ kind: 'left', at: 7 })
-    expect(t.leftAt()).toBe(7)
+    t.see({ kind: 'left', at: 12 })
+    expect(t.dialogLeft()).toBe(false)
+  })
+})
+
+describe('locksOn after a dialog of Servos', () => {
+  it('asks only after max(margin, grace)', () => {
+    const now = (at: number, margin: 0 | 60_000 | 300_000) => locksOn({ kind: 'back', at }, { ...on, margin }, true, 0, true)
+    expect(now(DIALOG_GRACE_MS, 0)).toBe(false)
+    expect(now(DIALOG_GRACE_MS + 1, 0)).toBe(true)
+    expect(now(DIALOG_GRACE_MS + 1, 60_000)).toBe(true)
+    expect(now(300_000, 300_000)).toBe(false)
+    expect(now(300_001, 300_000)).toBe(true)
+  })
+
+  it('a leaving that was not for a dialog keeps the plain margin', () => {
+    expect(locksOn({ kind: 'back', at: 1 }, { ...on, margin: 0 }, true, 0, false)).toBe(true)
   })
 })
 
@@ -172,8 +214,11 @@ describe('adopting and dialogs', () => {
         throw new Error('x')
       })
     ).rejects.toThrow('x')
-    expect(during).toBeNull()
+    expect(during).toBe(5)
+    expect(leaving.dialogLeft()).toBe(true)
+    leaving.see({ kind: 'back', at: 6 })
     expect(dialog.mock.calls).toEqual([[true], [false]])
+    expect(leaving.dialogLeft()).toBe(false)
     leaving.see({ kind: 'left', at: 8 })
     expect(leaving.leftAt()).toBe(8)
     leaving.see({ kind: 'back', at: 9 })
@@ -194,6 +239,17 @@ describe('adopting and dialogs', () => {
     leaving.see({ kind: 'left', at: 3 })
     expect(leaving.leftAt()).toBe(3)
     leaving.see({ kind: 'back', at: 4 })
+    setLockPlatform(webLike())
+  })
+
+  it('withCredential tells only the tracker, so leaving for it is not recorded', async () => {
+    const dialog = vi.fn()
+    setLockPlatform({ ...webLike(), dialog })
+    await withCredential(async () => {
+      leaving.see({ kind: 'left', at: 5 })
+    })
+    expect(leaving.leftAt()).toBeNull()
+    expect(dialog).not.toHaveBeenCalled()
     setLockPlatform(webLike())
   })
 

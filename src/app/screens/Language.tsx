@@ -1,6 +1,7 @@
 /** The app's language: the three it brings, those translated on this phone, and the long-phrases test. */
 
 import { useRef, useState } from 'react'
+import { pickFile } from '../frame/lock'
 import { BASE_LANGUAGES, PSEUDO_LANGUAGE, baseText, useI18n } from '../i18n/i18n'
 import { wantsQa } from '../projects/door43'
 import { readInterfacePackage } from '../i18n/interfacePackage'
@@ -45,7 +46,7 @@ export function Language({ onClose }: { onClose(): void }) {
       ))}
       {receiving ? (
         <div className="glossary-paste">
-          <button type="button" className="button-secondary" onClick={() => picker.current?.click()}>
+          <button type="button" className="button-secondary" onClick={() => pickFile(picker.current)}>
             {t('idioma.abrirArchivo')}
           </button>
           <input

@@ -9,7 +9,7 @@ import { accountOf, hostName } from '../projects/door43'
 import { copiesHere } from '../frame/copies'
 import { useCopies, whenCopied } from './CopiesSheet'
 import { lockPlatform } from '../frame/lock'
-import { useLockSettings } from './LockSheet'
+import { useDeviceLock, useLockSettings } from './LockSheet'
 
 export function PersonMenu({
   person,
@@ -59,7 +59,9 @@ export function PersonMenu({
   const [theme, setThemeState] = useState<Theme>(themeOf)
   const copies = useCopies()
   const lock = useLockSettings()
-  const lockHere = lockPlatform().kind !== 'web'
+  const lockKind = lockPlatform().kind
+  const deviceLock = useDeviceLock()
+  const lockHere = lockKind !== 'web' && deviceLock === true
   return (
     <Sheet title={t('persona.menu', { nombre: person })} onClose={onClose} dirty={adding && name.trim() !== ''} menu>
       <MenuRow label={t('persona.recibir')} description={t('persona.recibirAyuda')} onClick={onReceive} />
@@ -115,7 +117,7 @@ export function PersonMenu({
           onClick={onCopies}
         />
       )}
-      <MenuRow label={t('bloqueo.fila')} description={t('bloqueo.filaAyuda')} onClick={onLockSheet} />
+      <MenuRow label={t('bloqueo.fila')} description={t(lockKind === 'web' ? 'bloqueo.filaAyuda.web' : 'bloqueo.filaAyuda')} onClick={onLockSheet} />
       {lock.on && lockHere && <MenuRow label={t('bloqueo.cerrarAhora')} onClick={onLockNow} />}
       {archived > 0 && onArchived && (
         <MenuRow label={t('archivo.titulo')} description={archived === 1 ? t('archivo.menuUno') : t('archivo.menuVarios', { n: archived })} onClick={onArchived} />
