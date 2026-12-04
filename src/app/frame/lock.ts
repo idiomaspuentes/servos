@@ -141,6 +141,9 @@ let platform: LockPlatform = webLock
 
 export function setLockPlatform(p: LockPlatform): void {
   platform = p
+  // On a computer the page is the truth: the native side (captures blocked from the first frame) learns it at start,
+  // even when what it kept is missing or old. On the phone the native side is the truth.
+  if (p.kind === 'desktop') void p.setSettings(lockSettings()).catch(() => {})
 }
 
 export function lockPlatform(): LockPlatform {

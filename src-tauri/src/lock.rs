@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 /// The word the page hears when Windows locks (`src/app/frame/lockDesktop.ts`).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const LOCK_EVENT: &str = "servos-bloquear";
 
 /// Where the choice «no captures» is kept for the next start, so the window is made protected from its first frame.
@@ -31,6 +32,7 @@ pub fn saved_secure(app: &AppHandle) -> bool {
 }
 
 /// Whether the verification came out as `Verified` (0); every other result (cancelled, no device, locked out…) is no.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn verified(result: i32) -> bool {
     result == 0
 }
@@ -79,7 +81,10 @@ mod win {
         UserConsentVerifier::CheckAvailabilityAsync()
             .and_then(|op| op.join())
             .map(|a| a == UserConsentVerifierAvailability::Available)
-            .unwrap_or(false)
+            .unwrap_or_else(|e| {
+                eprintln!("lock: Windows Hello availability failed: {e}");
+                false
+            })
     }
 
     pub fn ask(hwnd: isize, reason: &str) -> bool {
@@ -90,7 +95,10 @@ mod win {
                 unsafe { interop.RequestVerificationForWindowAsync(HWND(hwnd as _), &HSTRING::from(reason))? };
             Ok(super::verified(op.join()?.0))
         };
-        run().unwrap_or(false)
+        run().unwrap_or_else(|e| {
+            eprintln!("lock: Windows Hello request failed: {e}");
+            false
+        })
     }
 
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, data: usize) -> LRESULT {
@@ -165,6 +173,8 @@ mod tests {
     #[test]
     fn solo_verificado_pasa() {
         assert!(verified(0));
+        #[cfg(windows)]
+        assert!(verified(windows::Security::Credentials::UI::UserConsentVerificationResult::Verified.0));
         for other in 1..=7 {
             assert!(!verified(other));
         }

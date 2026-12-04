@@ -62,6 +62,16 @@ describe('the lock settings', () => {
     setLockPlatform(webLike())
   })
 
+  it('a computer is told the saved settings at start, the phone is not', () => {
+    localStorage.setItem('servos.bloqueo', JSON.stringify({ on: true, secure: true }))
+    const setSettings = vi.fn(() => Promise.resolve())
+    setLockPlatform({ ...lockPlatform(), kind: 'phone', setSettings })
+    expect(setSettings).not.toHaveBeenCalled()
+    setLockPlatform({ ...lockPlatform(), kind: 'desktop', setSettings })
+    expect(setSettings).toHaveBeenCalledWith(expect.objectContaining({ on: true, secure: true }))
+    setLockPlatform(webLike())
+  })
+
   it('the web platform is unavailable and does nothing', async () => {
     setLockPlatform(webLike())
     const p = lockPlatform()

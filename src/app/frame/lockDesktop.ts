@@ -28,6 +28,7 @@ export function desktopLock(): LockPlatform {
       // `listen` answers with a promise of how to stop; the stop must work at once, even before it.
       let stopped = false
       const handle = import('@tauri-apps/api/event').then(({ listen }) => listen(LOCKED, () => void (stopped || fn())))
+      handle.catch(() => {})
       return () => {
         stopped = true
         void handle.then((unlisten) => unlisten()).catch(() => {})
