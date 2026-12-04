@@ -52,6 +52,7 @@ export function Suggestion({
   text,
   action,
   mark = '✎',
+  extra,
   onAction,
   onDismiss,
 }: {
@@ -59,6 +60,8 @@ export function Suggestion({
   action: string
   /** The sign before the action, when it says what it does (✎ to write); none when the action opens something. */
   mark?: string
+  /** One more thing under the text, such as a row to another place (the lock card's «no screenshots»). */
+  extra?: ReactNode
   onAction(): void
   onDismiss(): void
 }) {
@@ -74,6 +77,7 @@ export function Suggestion({
           {t('marco.ahoraNo')}
         </button>
       </div>
+      {extra}
     </section>
   )
 }

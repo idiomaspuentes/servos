@@ -28,19 +28,21 @@ import { useEffect, useState } from 'react'
 import { useOnline } from '../frame/online'
 import type { Errand } from '../projects/outbox'
 import { namesTogether } from '../projects/mix'
-import { Suggestion } from '../frame/Actions'
+import { RowButton, Suggestion } from '../frame/Actions'
 import { BrandMark } from '../frame/BrandMark'
 import { answerSuggestion, cardInPhone, copiesHere, suggestionAnswered } from '../frame/copies'
 import { useWider } from '../frame/Panes'
 import { MenuRow, Sheet } from '../frame/Sheet'
 import { useCopies } from './CopiesSheet'
+import { lockPlatform, saveLockSettings } from '../frame/lock'
+import { lockCardShows, switchLock, useDeviceLock, useLockSettings } from './LockSheet'
 import { useLanguageLabel } from './NewProject'
 import { useI18n } from '../i18n/i18n'
 import { readGlossary } from '../projects/glossary'
 import { homeBooks, recentBooksOf } from '../projects/recentBooks'
 import { useDoor43Copy } from './Door43CopySection'
 import { failingLong } from '../frame/door43Copy'
-import { titleOf, type Phase, type Project } from '../projects/model'
+import { privacyOf, titleOf, type Phase, type Project } from '../projects/model'
 import { insideState, onInside } from '../projects/packsInside'
 import { doneSaid, percentOf, sizeIn } from '../projects/onlineWords'
 import { clearDone, declineOffer, downloadOffer, useOnlineResources } from '../../resources/online/onlineResources'
@@ -68,6 +70,7 @@ export function Home({
   onGlossary,
   onPersonMenu,
   onCopies,
+  onLockSheet,
   onDoor43,
   waiting = [],
   onSendWaiting,
@@ -94,6 +97,8 @@ export function Home({
   onPersonMenu(): void
   /** Opens the copy on a memory card. */
   onCopies(): void
+  /** Opens «Al abrir Servos» (the lock card's row for no screenshots). */
+  onLockSheet(): void
   /** Opens the person's Door43 account (`relink`: forgets the key that no longer works, to link it again). */
   onDoor43?(relink: boolean): void
   /** What the person asked to send to Door43 that still waits for internet. */
@@ -130,6 +135,10 @@ export function Home({
     }
   }, [copies.place, answered])
   // The project shown: the one of the book worked on last, until another is chosen.
+  // The lock offered once, in a project kept to its team (`lockCardShows`); whether the device has a lock of its own is
+  // asked on mount, so the card is the normal one or the one that says to set a PIN first.
+  const lock = useLockSettings()
+  const deviceLock = useDeviceLock()
   const [chosen, setChosen] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const project = projects.find((p) => p.id === chosen) ?? projects.find((p) => p.id === resume?.projectId) ?? projects[0]
@@ -203,6 +212,37 @@ export function Home({
         onAction={() => void downloadOffer()}
         onDismiss={declineOffer}
       />
+    ) : project && deviceLock !== null && lockCardShows(privacyOf(project), lock, lockPlatform().kind) ? (
+      deviceLock ? (
+        <Suggestion
+          text={t('bloqueo.tarjeta')}
+          action={t('bloqueo.tarjetaAccion')}
+          mark=""
+          extra={
+            <RowButton
+              label={t('bloqueo.tarjetaCapturas')}
+              onClick={() => {
+                saveLockSettings({ offered: true })
+                onLockSheet()
+              }}
+            />
+          }
+          onAction={() => {
+            saveLockSettings({ offered: true })
+            void switchLock(true, t('bloqueo.motivo'))
+          }}
+          onDismiss={() => saveLockSettings({ offered: true })}
+        />
+      ) : (
+        <section className="suggestion" role="status">
+          <p>{t('bloqueo.sinPin')}</p>
+          <div className="chip-row">
+            <button type="button" className="chip chip-action" onClick={() => saveLockSettings({ offered: true })}>
+              {t('bloqueo.entendido')}
+            </button>
+          </div>
+        </section>
+      )
     ) : (
       !copies.place &&
       card &&

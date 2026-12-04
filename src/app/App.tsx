@@ -32,6 +32,8 @@ import { Home, type Resume } from './screens/Home'
 import { Language, TestModeBar } from './screens/Language'
 import { AddProjectSheet, NewProject } from './screens/NewProject'
 import { PersonMenu } from './screens/PersonMenu'
+import { LockSheet } from './screens/LockSheet'
+import { lockNow } from './frame/LockGate'
 import { AboutSheet } from './screens/AboutSheet'
 import { ArchivedSheet } from './screens/ArchivedSheet'
 import { Door43AccountSheet } from './screens/Door43Account'
@@ -97,6 +99,7 @@ export function App() {
   const person = people?.current ?? EXAMPLE_PEOPLE[0]
   const setPerson = (name: string) => people && setPeople({ ...people, current: name })
   const [personMenu, setPersonMenu] = useState(false)
+  const [lockSheet, setLockSheet] = useState(false)
   const [about, setAbout] = useState(false)
   const [copiesSheet, setCopiesSheet] = useState(false)
   const [archiveSheet, setArchiveSheet] = useState(false)
@@ -414,6 +417,7 @@ export function App() {
           onGlossary={(projectId) => setScreen({ kind: 'glossary', projectId, back: { kind: 'home' } })}
           onPersonMenu={() => setPersonMenu(true)}
           onCopies={() => setCopiesSheet(true)}
+          onLockSheet={() => setLockSheet(true)}
           onDoor43={(relink) => {
             const account = accountOf(person)
             if (relink && account) {
@@ -702,6 +706,14 @@ export function App() {
             setPersonMenu(false)
             setCopiesSheet(true)
           }}
+          onLockSheet={() => {
+            setPersonMenu(false)
+            setLockSheet(true)
+          }}
+          onLockNow={() => {
+            setPersonMenu(false)
+            lockNow()
+          }}
           archived={archivedProjects(projects).length}
           onArchived={() => {
             setPersonMenu(false)
@@ -713,6 +725,7 @@ export function App() {
           }}
         />
       )}
+      {lockSheet && <LockSheet onClose={() => setLockSheet(false)} />}
       {about && <AboutSheet onClose={() => setAbout(false)} />}
       {archiveSheet && (
         <ArchivedSheet
