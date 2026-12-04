@@ -326,8 +326,8 @@ Lo que va (textos del diseño, «Cómo se ve», y propuesta §4):
   ahora», que cierra el menú y llama `lockNow()`.
 - **La hoja**: el interruptor del bloqueo con sus dos frases; los tres márgenes (solo con el bloqueo encendido) como
   tres opciones de radio; el interruptor «Sin capturas» con su frase. En la web, solo la línea «En el navegador,
-  Servos no puede pedir tu huella. Para eso, usa la app». Sin bloqueo propio: «Este teléfono se abre sin PIN. Para
-  que Servos lo pida, primero ponle un PIN al teléfono» (computadora: la de Windows Hello de la decisión 7).
+  Servos no puede pedir su huella. Para eso, use la app». Sin bloqueo propio: «Este teléfono se abre sin PIN. Para
+  que Servos lo pida, primero póngale un PIN al teléfono» (computadora: la de Windows Hello de la decisión 7).
 - **La tarjeta** en `Home`, en el lugar de las sugerencias, antes de la de copias, cuando
   `lockCardShows(privacyOf(proyecto a la vista), …)`: «Pedir al abrir» llama `switchLock(true)`; «Ahora no» y la
   acción guardan `offered: true`; la fila `extra` «Que no se puedan hacer capturas de Servos ›» abre la hoja. Sin

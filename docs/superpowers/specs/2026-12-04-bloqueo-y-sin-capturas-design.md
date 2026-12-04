@@ -29,7 +29,7 @@ ni al compartir la pantalla.
 - **La versión web** (decidido con Abel el 4 de diciembre): en el navegador no hay huella ni Windows Hello, y no se
   pone un PIN propio de Servos, por la misma razón por la que no hay PIN por persona (DISENO.md §5): sería una clave
   que se olvida sin forma de recuperarla. La fila «Al abrir Servos» dice en el navegador, en una línea:
-  «En el navegador, Servos no puede pedir tu huella. Para eso, usa la app». En la web no aparece ni la tarjeta ni
+  «En el navegador, Servos no puede pedir su huella. Para eso, use la app». En la web no aparece ni la tarjeta ni
   «Cerrar Servos ahora».
 - Cifrar lo guardado en el aparato (la propuesta lo deja para después).
 - iPhone, Mac y Linux (#41). El diseño deja un lugar para ellos, pero no se construyen.
@@ -98,7 +98,7 @@ Se descartaron:
 | Se abre Servos | Siempre | Siempre |
 | Se apaga la pantalla | Siempre, sin espera | — |
 | Windows se bloquea | — | Siempre, sin espera |
-| Se sale a otra app y se vuelve | Si pasó más del margen: «Al salir», «Después de 1 minuto» (de entrada) o «Después de 5 minutos» | Igual, con Servos minimizado o detrás |
+| Se sale a otra app y se vuelve | Si pasó más del margen: «Enseguida», «1 minuto» (de entrada) o «5 minutos» | Igual, con Servos minimizado o detrás |
 | Servos delante, sin uso | — | Tras 5 minutos sin teclado ni ratón |
 | «Cerrar Servos ahora» | Al tocarlo | Al tocarlo |
 
@@ -112,7 +112,7 @@ bloqueo está apagado y nunca se ofreció. Va arriba en la pantalla del proyecto
 ```
 ┌──────────────────────────────────────────┐
 │ Solo el equipo puede ver este proyecto.  │
-│ ¿Quieres que Servos pida la huella o el  │
+│ ¿Quiere que Servos pida la huella o el   │
 │ PIN de este teléfono al abrirse?         │
 │                                          │
 │ [ Pedir al abrir ]          Ahora no     │
@@ -125,7 +125,7 @@ bloqueo está apagado y nunca se ofreció. Va arriba en la pantalla del proyecto
   encendido; si no, no cambia nada.
 - La fila de capturas lleva a «Al abrir Servos».
 - Si el aparato no tiene bloqueo propio, la tarjeta dice en su lugar: «Este teléfono se abre sin PIN. Para que Servos
-  lo pida, primero ponle un PIN al teléfono», con «Entendido».
+  lo pida, primero póngale un PIN al teléfono», con «Entendido».
 - En la computadora dice «esta computadora» y «Windows Hello».
 - Tocar cualquiera de las dos opciones cuenta como «ya se ofreció»; no vuelve a salir en ningún proyecto.
 
@@ -137,16 +137,16 @@ Al abrir Servos
 ──────────────────────────────────────────
 Pedir la huella o el PIN               [ ● ]
   Con esto, quien tome el teléfono no puede abrir
-  Servos sin tu huella o tu PIN. No sirve si Servos
+  Servos sin su huella o su PIN. No sirve si Servos
   ya está abierto.
 
-Volver a pedirlo al salir de Servos
-  ○ Al salir   ● Después de 1 minuto   ○ Después de 5 minutos
+Volver a pedirlo después de salir de Servos
+  ○ Enseguida   ● 1 minuto   ○ 5 minutos
 
 Sin capturas                           [   ]
-  Si lo enciendes, nadie puede hacer capturas ni
+  Si lo enciende, nadie puede hacer capturas ni
   grabar la pantalla de Servos en este teléfono,
-  tampoco tú.
+  tampoco usted.
 ```
 
 - Las opciones del margen se ven solo con el bloqueo encendido.
@@ -197,7 +197,7 @@ Salieron de leer este diseño sin la conversación. Ninguna cambia lo que Abel p
 6. **Android 7 y 8 también.** `BIOMETRIC_WEAK | DEVICE_CREDENTIAL` funciona en todas las versiones desde la 7 con
    `androidx.biometric`, que en las viejas usa la pantalla de bloqueo del teléfono. Nada queda fuera por versión.
 7. **Windows sin Windows Hello** (solo contraseña): no se ofrece, como un teléfono sin PIN. La tarjeta y la fila dicen:
-   «Esta computadora no tiene Windows Hello. Para que Servos lo pida, configúralo en Configuración › Cuentas». Windows
+   «Esta computadora no tiene Windows Hello. Para que Servos lo pida, configúrelo en Configuración › Cuentas». Windows
    11 pide un PIN de Hello al instalarse, así que es raro.
 8. **Si el aparato perdió su bloqueo propio**, el bloqueo de Servos no puede pedir nada: Servos se abre, la fila
    dice que el aparato ya no tiene PIN, y apagarlo no pide nada. Encenderlo de nuevo espera a que el aparato tenga

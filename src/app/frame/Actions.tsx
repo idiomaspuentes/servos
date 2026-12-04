@@ -35,9 +35,9 @@ export function RowButton({
  * Something switched on or off and left so (a copy made by itself): the words, and at their end the switch, the whole
  * row to touch. Not a choice between two (those are pills), and not an action (that is a button).
  */
-export function Switch({ label, on, onChange }: { label: ReactNode; on: boolean; onChange(on: boolean): void }) {
+export function Switch({ label, on, busy = false, onChange }: { label: ReactNode; on: boolean; /** Something is being asked: taps are ignored. */ busy?: boolean; onChange(on: boolean): void }) {
   return (
-    <button type="button" role="switch" aria-checked={on} className="switch-row" onClick={() => onChange(!on)}>
+    <button type="button" role="switch" aria-checked={on} aria-busy={busy || undefined} disabled={busy} className="switch-row" onClick={() => onChange(!on)}>
       <span className="switch-label">{label}</span>
       <span className="switch" aria-hidden="true" />
     </button>

@@ -71,6 +71,19 @@ describe('switching the lock', () => {
     expect(lockSettings().on).toBe(false)
   })
 
+  it('un segundo toque mientras se pide no abre otro cuadro', async () => {
+    let finish: (v: boolean) => void = () => {}
+    const ask = vi.fn(() => new Promise<boolean>((r) => (finish = r)))
+    setLockPlatform(platform({ ask }))
+    const first = switchLock(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(await switchLock(true)).toBe(false)
+    finish(true)
+    expect(await first).toBe(true)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
   it('sin bloqueo propio, apagar no pide', async () => {
     const ask = vi.fn(async () => true)
     setLockPlatform(platform({ ask, available: async () => false }))
@@ -93,15 +106,15 @@ describe('the sheet', () => {
   it('en la web la hoja solo dice usar la app', () => {
     setLockPlatform(platform({ kind: 'web' }))
     const html = renderToStaticMarkup(<LockSheet onClose={() => {}} />)
-    expect(html).toContain('usa la app')
+    expect(html).toContain('use la app')
     expect(html).not.toContain('role="switch"')
   })
 
   it('el margen se ve solo con el bloqueo encendido', () => {
-    expect(renderToStaticMarkup(<LockSheet onClose={() => {}} />)).not.toContain('Después de 1 minuto')
+    expect(renderToStaticMarkup(<LockSheet onClose={() => {}} />)).not.toContain('1 minuto')
     saveLockSettings({ on: true })
     const html = renderToStaticMarkup(<LockSheet onClose={() => {}} />)
-    expect(html).toContain('Después de 1 minuto')
+    expect(html).toContain('1 minuto')
     expect(html).toContain('Sin capturas')
   })
 })

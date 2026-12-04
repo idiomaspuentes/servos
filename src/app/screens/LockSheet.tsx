@@ -22,7 +22,25 @@ export function lockCardShows(projectPrivacy: Privacy, s: LockSettings, kind: Lo
  * A device with no lock of its own cannot ask: turning off then keeps without asking, and turning on cannot be done.
  * Gives whether the lock now is as asked.
  */
+let switching = false
+
+/** Whether a `switchLock` is running now (its credential prompt is open). */
+export function isSwitching(): boolean {
+  return switching
+}
+
 export async function switchLock(on: boolean, reason = baseText('es', 'bloqueo.motivo') ?? ''): Promise<boolean> {
+  // One prompt at a time: a second tap while the first is open does not make another.
+  if (switching) return false
+  switching = true
+  try {
+    return await run(on, reason)
+  } finally {
+    switching = false
+  }
+}
+
+async function run(on: boolean, reason: string): Promise<boolean> {
   const p = lockPlatform()
   let has = false
   try {
@@ -73,6 +91,7 @@ export function LockSheet({ onClose }: { onClose(): void }) {
   const t = useT()
   const s = useLockSettings()
   const has = useDeviceLock()
+  const [busy, setBusy] = useState(false)
   const web = lockPlatform().kind === 'web'
   return (
     <Sheet title={t('bloqueo.hojaTitulo')} onClose={onClose}>
@@ -83,12 +102,21 @@ export function LockSheet({ onClose }: { onClose(): void }) {
           {has === false && <p className="quiet">{t('bloqueo.sinPin')}</p>}
           {(has || s.on) && (
             <div className="lock-option">
-              <Switch label={t('bloqueo.pedir')} on={s.on} onChange={(on) => void switchLock(on, t('bloqueo.motivo'))} />
+              <Switch
+                label={t('bloqueo.pedir')}
+                on={s.on}
+                busy={busy}
+                onChange={(on) => {
+                  if (busy) return
+                  setBusy(true)
+                  void switchLock(on, t('bloqueo.motivo')).finally(() => setBusy(false))
+                }}
+              />
               <span className="menu-row-description">{t('bloqueo.pedirAyuda')}</span>
             </div>
           )}
           {s.on && (
-            <div className="menu-choice">
+            <div className="lock-option">
               <span className="menu-row-label" id="bloqueo-margen">
                 {t('bloqueo.margen')}
               </span>
