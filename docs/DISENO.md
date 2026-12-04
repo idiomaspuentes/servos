@@ -44,8 +44,11 @@ Personas de este aparato → Proyectos → Libro → Catálogo de mini apps → 
    `usfm-ast`): proyecto, libro, herramientas. La diferencia es que aquí cada herramienta es una mini app
    independiente que se suma al catálogo.
 
-Las fases del trabajo existen, pero no son las de Taller ni van en el mismo orden. **Por decidir:** si el catálogo
-sugiere un orden (por ejemplo estudio → borrador → desafíos → palabras → alineación) o si cada equipo arma el suyo.
+Las fases del trabajo existen, pero no son las de Taller ni van en el mismo orden. **Decidido (3 de diciembre de
+2026):** cada libro tiene cinco pasos en un orden fijo: Estudio, Traducción, Revisión, Lectura con la comunidad y
+Publicación (`PHASES` en `src/app/projects/model.ts`). El orden se sugiere pero no obliga: cualquier paso se abre
+cuando se quiera. Los equipos no reordenan, quitan ni agregan pasos; quien coordina elige qué mini apps usa cada paso,
+en Ajustes del proyecto. Reordenar costaría pantallas y conceptos, y ningún equipo lo ha pedido.
 
 ## 4. El catálogo de mini apps
 
@@ -70,8 +73,10 @@ la misma; las preguntas no.
 
 - Cada persona se identifica con **su nombre más un identificador del aparato**, que la app crea sola la primera
   vez. Se muestra solo el nombre. Así, dos «Juan» en dos aldeas no se confunden cuando sus libros se juntan.
-- No hay contraseña. **Por decidir:** si hace falta un PIN opcional para que otro no trabaje con el nombre de uno en
-  un aparato compartido.
+- No hay contraseña ni PIN por persona. **Decidido (3 de diciembre de 2026):** a quien toma el teléfono lo detiene el
+  bloqueo de la app, que pide la huella, la cara o el PIN del propio teléfono ([`PROPUESTA_NO_EXPONER.md`](PROPUESTA_NO_EXPONER.md),
+  G; #37). Un PIN por persona sería otra clave que olvidar, y sin internet no habría cómo recuperarla. Entre compañeros
+  del mismo aparato basta el nombre que lleva cada cambio.
 - Un proyecto compartido en el mismo aparato tiene un solo libro y un solo diario; cada cambio lleva el nombre de
   quien lo hizo.
 - Cuando haya internet, una persona puede vincular su nombre con su cuenta de Door43 para subir su trabajo
@@ -232,7 +237,9 @@ sabe hasta dónde incorporó a cada persona, y las decisiones viajan dentro de l
 - El libro en USFM, como en Door43, para que sea legible fuera de la app.
 - El diario y el registro de lo incorporado, en archivos propios junto al libro.
 - **Git (`isomorphic-git`)** como respaldo y como formato para subir a Door43. Git guarda; la mezcla la decide
-  Servos.
+  Servos. **Hoy no se usa:** Publicar sube por la API de Door43, archivo por archivo con su `sha` (sección 8), y el
+  respaldo son las copias en la tarjeta y Compartir. **Decidido (3 de diciembre de 2026):** git sigue en el plan como
+  trabajo futuro (#60).
 
 ### 6.10 Todos traducen lo mismo: juntar las versiones
 
@@ -672,7 +679,8 @@ grabó el teléfono.
 - **De Taller:** la mezcla por versículo, el solucionador de choques y la lectura de ayudas. **Decidido (16 de
   octubre de 2026):** por ahora Servos los copia y los adapta (`src/usfm`), hasta que el corazón esté probado en las
   pantallas; después se piensa en sacarlos a un paquete compartido, que evita que diverjan pero ata los ritmos de las
-  dos apps.
+  dos apps. **Confirmado (3 de diciembre de 2026):** sigue siendo una copia adaptada. Se vuelve a pensar solo si un
+  arreglo hay que hacerlo dos veces, en Taller y en Servos.
 - **Una sola puerta al texto del libro** (`src/app/projects/bookText.ts`): los versículos, quién escribió cada uno,
   las uniones, las versiones que esperan una elección y los choques de estructura se leen y se escriben solo por ahí
   (una prueba lo vigila). Detrás de esa puerta el prototipo guarda versículo por versículo; el cableado pone ahí el
@@ -697,9 +705,14 @@ Propuesta de etapas, para conversar:
 
 ## 13. Preguntas abiertas
 
-- El orden de las fases, y si cada equipo arma el suyo (sección 3).
-- PIN opcional por persona (sección 5).
-- A dónde va cada proyecto en Door43 (sección 8).
-- Paquete compartido con Taller o copia adaptada (sección 11).
+No queda ninguna. Las que había se decidieron con Abel el 3 de diciembre de 2026 (#42):
+
+- **El orden de las fases:** cinco pasos en orden fijo, que se sugiere pero no obliga; cada equipo elige las mini
+  apps de cada paso, no el orden (sección 3).
+- **PIN por persona:** no hay; basta el bloqueo de la app (sección 5, #37).
+- **A dónde va cada proyecto en Door43:** un repositorio por proyecto en la organización del equipo, como ya estaba
+  decidido y hecho (sección 8).
+- **Paquete compartido con Taller o copia adaptada:** copia adaptada (sección 11).
+- **Git (`isomorphic-git`):** no se usa hoy; queda como trabajo futuro (sección 6.9, #60).
 - El dominio es `servos.idiomaspuentes.org` (decidido el 18 de octubre): no dice *bible* en el historial del
   navegador.
