@@ -232,7 +232,7 @@ export const editorVoz: MiniApp = {
   // Said, and not waiting for a choice between two takes chosen apart.
   done: (at) => {
     const place = joinStartOf(at.book, at.chapter, at.verse)
-    return takeCovering(at.book, at.chapter, place) !== null && !takesToChoose(at.book, at.chapter, place).length
+    return takeCovering(at.book, at.chapter, place) !== null
   },
   Center,
   texts: {

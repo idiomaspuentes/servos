@@ -73,19 +73,25 @@ export const takesOf = (book: string, chapter: number, verse: number): Take[] =>
 
 /** The take that counts for a verse, if it has any. */
 export function chosenTake(book: string, chapter: number, verse: number): Take | null {
-  const m = readMeta(book, chapter, verse)
+  return chosenFrom(readMeta(book, chapter, verse))
+}
+
+function chosenFrom(m: VerseTakes): Take | null {
   return m.takes.find((x) => x.id === m.chosen) ?? m.takes[m.takes.length - 1] ?? null
 }
 
 /**
- * The take that says a verse: its own, or one of a passage begun at an earlier verse of the chapter that reaches it.
+ * The settled take for progress: the verse's own, or the nearest passage that reaches it.
+ * A pending choice at the start of that recording blocks all its verses, without falling back to an older passage.
  * (A section is seldom longer than 40 verses: no further back is looked.)
  */
 export function takeCovering(book: string, chapter: number, verse: number): Take | null {
-  const own = chosenTake(book, chapter, verse)
-  if (own) return own
-  for (let v = verse - 1; v >= Math.max(1, verse - 40); v--) {
-    const take = chosenTake(book, chapter, v)
+  for (let v = verse; v >= Math.max(1, verse - 40); v--) {
+    const meta = readMeta(book, chapter, v)
+    if (!meta.takes.length) continue
+    // Two devices may have recorded different lengths from the same starting verse.
+    if (meta.waiting?.length && choicesFrom(meta).some((take) => (take.to ?? v) >= verse)) return null
+    const take = chosenFrom(meta)
     if (take && (take.to ?? v) >= verse) return take
   }
   return null
@@ -109,7 +115,10 @@ const countingOf = (m: Pick<VerseTakes, 'takes' | 'chosen'>) => m.chosen ?? m.ta
  * waiting. Empty when there is nothing to choose.
  */
 export function takesToChoose(book: string, chapter: number, verse: number): Take[] {
-  const m = readMeta(book, chapter, verse)
+  return choicesFrom(readMeta(book, chapter, verse))
+}
+
+function choicesFrom(m: VerseTakes): Take[] {
   const ids = [countingOf(m), ...(m.waiting ?? [])].filter((id, i, all): id is string => Boolean(id) && all.indexOf(id) === i)
   const takes = ids.map((id) => m.takes.find((x) => x.id === id)).filter((x): x is Take => Boolean(x))
   return takes.length > 1 ? takes : []
