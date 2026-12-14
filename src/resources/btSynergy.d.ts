@@ -530,6 +530,12 @@ declare module '@bt-synergy/language-pack-v3' {
   export function verseId(book: string, chapter: number, verse: number): number
   /** A complement of a catalog: a file that is not a segment. `id` is the sha256 of its bytes (32 bytes). */
   export type Complement = { kind: string; lang?: string; id: Uint8Array; size: number; media: string; version: string; for?: string; license?: string }
+  export type RoadEdge = { a: number; b: number; km: number; sure: 1 | 2 | 3; points: [number, number][] }
+  export type Roads = { bbox: [west: number, south: number, east: number, north: number]; nodes: [number, number][]; edges: RoadEdge[] }
+  export function encodeRoads(model: Roads): Uint8Array
+  export function decodeRoads(bytes: Uint8Array): Roads
+  export function roadsOf<T extends { kind: string; version: string }>(complements: readonly T[] | undefined): T | undefined
+
   export type BasemapPath = { layer: 1 | 2 | 3; points: [x: number, y: number][] }
   /** The basemap complement as a model: `bbox` is `[west, south, east, north]` in degrees x 100, the points `[longitude, latitude]` x 100. */
   export type Basemap = { bbox: [west: number, south: number, east: number, north: number]; paths: BasemapPath[] }
@@ -766,7 +772,27 @@ declare module '@bt-synergy/language-pack-client' {
   export function passagePlaces(reader: PackReader, first: number, last?: number): Promise<Answer<PlaceAt[] | null>>
 
   export type MapPoint = { id: string; lat: number; lon: number; sure: 1 | 2 | 3; form: 1 | 2 | 3 | 4 | 5; label: string; verses?: number; badge?: string; ref?: true }
+  export type RoadLeg = {
+    from: string
+    to: string
+    onRoad: boolean
+    roadKm: number
+    offKm: number
+    km: number
+    straightKm: number
+    roadSure?: 1 | 2 | 3
+    path: [number, number][]
+    days?: RoadTrip['days']
+    near: boolean
+  }
+  export type RoadWarning = { kind: 'far-from-road'; place: string; km: number } | { kind: 'no-point'; place: string } | { kind: 'no-path'; from: string; to: string }
+  export type RoadTrip = { legs: RoadLeg[]; km: number; days?: { foot: { low: number; high: number }; horse: { low: number; high: number } }; warnings: RoadWarning[] }
+  export function roadTrip(roads: import('@bt-synergy/language-pack-v3').Roads, stops: PlaceRef[], options?: { maxAccessKm?: number }): RoadTrip
+  export function travelDaysMixed(km: { roadKm: number; offKm: number }, mode: 'foot' | 'horse'): { low: number; high: number }
+
   export type Theme = {
+    road?: string
+    roadUnsure?: string
     sea: string
     land: string
     coast: string
@@ -792,6 +818,7 @@ declare module '@bt-synergy/language-pack-client' {
   /** The frame that fits the points (those with `ref` are ignored) with `margin` pixels around them. */
   export function fit(points: readonly { lat: number; lon: number; ref?: true }[], width: number, height: number, margin?: number): Frame
   export type DrawMapOptions = {
+    roads?: import('@bt-synergy/language-pack-v3').Roads
     points: MapPoint[]
     route?: string[]
     basemap?: import('@bt-synergy/language-pack-v3').Basemap

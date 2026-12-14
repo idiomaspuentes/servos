@@ -123,11 +123,11 @@ export async function storedFileV3(c: LanguagePackClient, id: string): Promise<U
 }
 
 /**
- * The complements (files that are not segments: the basemap) listed by the active catalog of a language and the
+ * The complements (such as the basemap and roads) listed by the active catalog of a language and the
  * catalogs it requires (the common one). Empty when nothing of the language is active or a catalog cannot be read.
  */
-export async function complementsV3(lang: string): Promise<Complement[]> {
-  const c = await packsV3()
+export async function complementsV3(lang: string, client?: LanguagePackClient): Promise<Complement[]> {
+  const c = client ?? await packsV3()
   const own = parts.get(c)
   const active = (await c.status(lang)).active
   if (!own || !active) return []

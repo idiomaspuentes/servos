@@ -53,6 +53,8 @@
   --map-coast: #9a8f78;
   --map-lake: #dbe9f4;
   --map-river: #6f9fc6;
+  --map-road: #927449;
+  --map-road-unsure: #988871;
   --map-route: #b3402b;
   --map-point: #222222;
   --map-point-hollow: #222222;
@@ -104,6 +106,8 @@
     --map-coast: #5b6f66;
     --map-lake: #10222c;
     --map-river: #4b7aa3;
+    --map-road: #ae9979;
+    --map-road-unsure: #95866e;
     --map-route: #e08a74;
     --map-point: #f1ece0;
     --map-point-hollow: #f1ece0;
@@ -151,6 +155,8 @@
   --map-coast: #5b6f66;
   --map-lake: #10222c;
   --map-river: #4b7aa3;
+  --map-road: #ae9979;
+  --map-road-unsure: #95866e;
   --map-route: #e08a74;
   --map-point: #f1ece0;
   --map-point-hollow: #f1ece0;
@@ -205,6 +211,8 @@
   --map-coast: #3a3940;
   --map-lake: #dce9f7;
   --map-river: #1d5a9c;
+  --map-road: #70522f;
+  --map-road-unsure: #79674e;
   --map-route: #8f2a14;
   --map-point: #15141a;
   --map-point-hollow: #15141a;

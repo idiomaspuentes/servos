@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BUILDER, buildCatalog, buildCommon, buildLanguage, catalogView, encodeBasemap, keyId, publicKeyOf, signCatalog } from '@bt-synergy/language-pack-v3'
+import { BUILDER, buildCatalog, buildCommon, buildLanguage, catalogView, encodeBasemap, encodeRoads, keyId, publicKeyOf, signCatalog, type Complement, type Roads } from '@bt-synergy/language-pack-v3'
 import { partsSource } from '@bt-synergy/language-pack-v3/node/partsSource'
 import { btSynergyRoot } from '../../../../scripts/btSynergy'
 
@@ -14,7 +14,7 @@ export type Sample = {
   commonCatalog: Uint8Array
   keyId: string
   publicKey: Uint8Array
-  /** The complements the common catalog lists (the basemap, when asked for), by the hex of their sha256. */
+  /** The complements the common catalog lists, by the hex of their sha256. */
   complements: Map<string, Uint8Array>
 }
 
@@ -32,36 +32,47 @@ const ROOT = btSynergyRoot(join(dirname(fileURLToPath(import.meta.url)), '..', '
 const DATA = join(ROOT, 'packages', 'language-pack-v3', 'spec', 'tests', 'data')
 const aboutOf = (revision: number) => ({ format: '3.0', publisher: 'unfoldingWord', origin: 'published', revision, built: '2026-11-01T10:00:00Z', builder: BUILDER })
 
+export const TEST_ROADS: Roads = {
+  bbox: TEST_BASEMAP.bbox,
+  nodes: [[3475, 3205], [3523, 3178]],
+  edges: [{ a: 0, b: 1, km: 65, sure: 3, points: [[3475, 3205], [3490, 3190], [3523, 3178]] }],
+}
+
+type SampleOptions = { basemap?: boolean; roads?: boolean; roadsVersion?: string; roadsSize?: number }
 const memo = new Map<string, Promise<Sample>>()
 /**
  * The sample as its catalogs' `revision` says (the same content, signed with a key made for each revision). With
- * `basemap` the common catalog also lists a `basemap` complement (`TEST_BASEMAP`) that the fake server serves.
+ * `basemap` or `roads` the common catalog also lists the corresponding files served by the fake server.
  */
-export function buildSample(revision = 1, o: { basemap?: boolean } = {}): Promise<Sample> {
-  const key = `${revision}${o.basemap ? 'b' : ''}`
+export function buildSample(revision = 1, o: SampleOptions = {}): Promise<Sample> {
+  const key = JSON.stringify([revision, o])
   let made = memo.get(key)
-  if (!made) memo.set(key, (made = make(aboutOf(revision), o.basemap === true)))
+  if (!made) memo.set(key, (made = make(aboutOf(revision), o)))
   return made
 }
 
-async function make(about: ReturnType<typeof aboutOf>, withBasemap = false): Promise<Sample> {
+async function make(about: ReturnType<typeof aboutOf>, o: SampleOptions): Promise<Sample> {
   const parts = join(DATA, 'parts')
   const originals = join(DATA, 'originals', 'list.json')
   const source = (lang: string) => partsSource({ list: join(DATA, lang, 'list.json'), partsDir: parts, originals })
   const common = await buildCommon({ source: await source('en'), about, mapLang: 'en' })
   const complements = new Map<string, Uint8Array>()
-  if (withBasemap) {
-    // The common catalog again, listing the basemap: the sample's data has no maps sources to build it from.
-    const bytes = encodeBasemap(TEST_BASEMAP)
-    const id = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  if (o.basemap || o.roads) {
+    const listed: Complement[] = []
+    const add = async (kind: string, bytes: Uint8Array, version = '1', size = bytes.length) => {
+      const id = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      listed.push({ kind, id, size, media: 'application/cbor', version })
+      complements.set(Array.from(id, (b) => b.toString(16).padStart(2, '0')).join(''), bytes)
+    }
+    if (o.basemap) await add('basemap', encodeBasemap(TEST_BASEMAP))
+    if (o.roads) await add('roads', encodeRoads(TEST_ROADS), o.roadsVersion, o.roadsSize)
     const model = catalogView(common.catalog.seg)
     common.catalog = await buildCatalog({
       about: model.about,
       resources: model.resources,
       segments: common.segments,
-      complements: [{ kind: 'basemap', id, size: bytes.length, media: 'application/cbor', version: '1' }],
+      complements: listed,
     })
-    complements.set(Array.from(id, (b) => b.toString(16).padStart(2, '0')).join(''), bytes)
   }
   const lang = await buildLanguage({
     source: await source('es-419'),
