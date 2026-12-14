@@ -44,6 +44,27 @@ describe('recordings of a verse said aloud', () => {
     expect(takeCovering('jon', 1, 4)?.id).toBe('s')
   })
 
+  it('does not use a settled passage to hide a pending choice on one verse', () => {
+    const take = { by: 'Ana', at: '', ms: 1, mime: 'audio/webm' }
+    addTake('jon', 1, 1, { ...take, to: 3 }, 'section')
+    addTake('jon', 1, 2, take, 'a')
+    gatherTakes('jon', 1, 2, { takes: [{ ...take, id: 'b', by: 'Bea' }], chosen: 'b', knew: ['b'] })
+    expect([1, 2, 3].map((v) => takeCovering('jon', 1, v)?.id)).toEqual(['section', undefined, 'section'])
+    chooseTake('jon', 1, 2, 'b')
+    expect(takeCovering('jon', 1, 2)?.id).toBe('b')
+  })
+
+  it('checks both ends of a choice between a verse and a longer passage starting there', () => {
+    const take = { by: 'Ana', at: '', ms: 1, mime: 'audio/webm' }
+    addTake('jon', 1, 1, { ...take, to: 5 }, 'section')
+    addTake('jon', 1, 2, take, 'a')
+    gatherTakes('jon', 1, 2, { takes: [{ ...take, id: 'b', by: 'Bea', to: 4 }], chosen: 'b', knew: ['b'] })
+    const progress = () => [1, 2, 3, 4, 5].map((v) => takeCovering('jon', 1, v)?.id)
+    expect(progress()).toEqual(['section', undefined, undefined, undefined, 'section'])
+    chooseTake('jon', 1, 2, 'a')
+    expect(progress()).toEqual(['section', 'a', 'section', 'section', 'section'])
+  })
+
   it('gathers takes from another phone without losing any, keeping the one that counts here', () => {
     addTake('jon', 1, 1, { by: 'Ana', at: '', ms: 1, mime: '' }, 'a')
     const fresh = gatherTakes('jon', 1, 1, { takes: [{ id: 'a', by: 'Ana', at: '', ms: 1, mime: '' }, { id: 'b', by: 'Bea', at: '', ms: 1, mime: '' }], chosen: 'b' })

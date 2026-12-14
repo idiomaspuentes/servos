@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { editorVoz } from '../miniapps/voz/voz'
 import { readShared, receiveShared, shareProject } from './share'
 import { readCheck, stateOf, writeCheck, type NoteCheck } from './noteChecks'
 import { addObservation, answer } from './passageReview'
@@ -308,6 +309,21 @@ describe('12. Grabaciones: la toma que cuenta', () => {
     file.books[0].recordings = file.books[0].recordings!.map((r) => ({ ...r, takes: r.takes.map((x) => ({ ...x, sound: btoa('ok') })) }))
     return file
   }
+
+  it('counts a disputed section only after a choice, keeping independent verse recordings', () => {
+    const progress = () => [1, 2, 3, 4].map((verse) => editorVoz.done!({ book: 'jon', chapter: 1, verse }))
+    const section = { at: '2026-12-14T10:00:00Z', ms: 7000, mime: 'audio/webm', to: 3 }
+    on('Ana')
+    addTake('jon', 1, 1, { ...section, by: 'Ana' }, 'ana1')
+    on('Bea')
+    addTake('jon', 1, 1, { ...section, by: 'Bea' }, 'bea1')
+    receive(withSound('Bea'), 'Ana')
+    expect(progress()).toEqual([false, false, false, false])
+    addTake('jon', 1, 2, { by: 'Ana', at: '', ms: 900, mime: 'audio/webm' }, 'ana2')
+    expect(progress()).toEqual([false, true, false, false])
+    chooseTake('jon', 1, 1, 'ana1')
+    expect(progress()).toEqual([true, true, true, false])
+  })
 
   it('elegidas por separado: ninguna toma se pierde, la de aquí sigue sonando y la otra espera a que alguien elija', () => {
     on('Ana')
