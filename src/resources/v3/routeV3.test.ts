@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fit, project, type PlaceAt } from '@bt-synergy/language-pack-client'
+import { fit, project, travelDaysMixed, type PlaceAt } from '@bt-synergy/language-pack-client'
+import type { Roads } from '@bt-synergy/language-pack-v3'
 import { badgesOf, canAdd, daysText, growBounds, legsOf, nearestStop, roundKm, totalOf } from './routeV3'
 import type { Bbox } from './placesV3'
 
@@ -80,6 +81,76 @@ describe('legsOf and totalOf', () => {
     expect(leg!.days!.ship).toBeDefined()
     expect(legsOf([joppa, nineveh], bbox)[0]!.days!.ship).toBeUndefined()
     expect(totalOf([leg!])).not.toHaveProperty('ship')
+  })
+})
+
+describe('ancient roads', () => {
+  const nodes: Roads['nodes'] = [[3520, 3327], [3540, 3340], [3537, 3356]]
+  const roads: Roads = {
+    bbox: [...bbox],
+    nodes,
+    edges: [
+      { a: 0, b: 1, km: 32, sure: 3, points: [nodes[0]!, nodes[1]!] },
+      { a: 1, b: 2, km: 27, sure: 2, points: [nodes[1]!, nodes[2]!] },
+    ],
+  }
+
+  it('uses road distances and land times but keeps the straight ship alternative', () => {
+    const [leg] = legsOf([tyre, sidon], bbox, roads)
+    expect(leg).toMatchObject({
+      km: 59,
+      road: { onRoad: true, roadSure: 2, roadKm: 59, offKm: 0 },
+      days: { foot: { low: 1, high: 3 }, horse: { low: 1, high: 2 } },
+    })
+    expect(leg!.days!.ship).toEqual(legsOf([tyre, sidon], bbox)[0]!.days!.ship)
+    expect(totalOf([leg!])).not.toHaveProperty('ship')
+  })
+
+  it('keeps the original leg without roads or a usable path', () => {
+    const stops = [tyre, sidon]
+    const straight = legsOf(stops, bbox)
+    expect(legsOf(stops, bbox, null)).toStrictEqual(straight)
+    expect(legsOf(stops, bbox, { ...roads, edges: [] })).toStrictEqual(straight)
+    expect(legsOf([tyre, nineveh], bbox, roads)).toStrictEqual(legsOf([tyre, nineveh], bbox))
+  })
+
+  it.each([galilee, sea, nowhere, { ...tarshish, sure: 3 as const }])('does not bridge $name and resumes after it', (stop) => {
+    const legs = legsOf([tyre, sidon, stop, tyre, sidon], bbox, roads)
+    expect(legs.map((leg) => leg.road?.roadKm)).toEqual([59, undefined, undefined, 59])
+    expect(legs.slice(1, 3)).toStrictEqual(legsOf([sidon, stop, tyre], bbox))
+  })
+
+  it('keeps the road but withholds times for doubtful places', () => {
+    const doubtful = { ...tyre, sure: 1 as const }
+    const legs = legsOf([doubtful, sidon, tyre], bbox, roads)
+    expect(legs[0]).toMatchObject({ km: 59, road: { onRoad: true }, why: 'dudoso', because: doubtful })
+    expect(legs[0]!.days).toBeUndefined()
+    expect(totalOf(legs)).toEqual({ km: 118, missing: 1 })
+  })
+
+  it('rounds a road round trip only once and counts near legs only toward distance', () => {
+    const legs = legsOf([tyre, sidon, tyre, tyreNear], bbox, roads)
+    expect(totalOf(legs)).toEqual({
+      km: 118 + legs[2]!.km!,
+      missing: 0,
+      foot: { low: 3, high: 5 },
+      horse: { low: 2, high: 3 },
+    })
+  })
+
+  it('combines roads, accesses and straight legs', () => {
+    const legs = legsOf([tyre, tyreNear, sidon, nineveh], bbox, roads)
+    const [near, land, straight] = legs
+    expect(near).toMatchObject({ why: 'cerca', road: { near: true } })
+    expect(land!.road!.offKm).toBeGreaterThan(0)
+    expect(straight!.road).toBeUndefined()
+    const distances = { roadKm: land!.road!.roadKm, offKm: land!.road!.offKm + straight!.km! }
+    expect(totalOf(legs)).toEqual({
+      km: near!.km! + land!.km! + straight!.km!,
+      missing: 0,
+      foot: travelDaysMixed(distances, 'foot'),
+      horse: travelDaysMixed(distances, 'horse'),
+    })
   })
 })
 

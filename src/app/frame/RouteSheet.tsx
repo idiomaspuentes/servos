@@ -7,13 +7,14 @@
  * sheet is closed (a route is a question, not the translator's work).
  *
  * `drawMap` joins every id of its `route` that it draws, even with one missing in between, and takes only one route, so
- * the line is drawn here: one dashed segment for each leg whose two ends are in the map, in an SVG over the map's.
+ * the line is drawn here: one road trace or dashed straight line per visible leg.
  */
 
 import { useCallback, useMemo, useState, type MouseEvent } from 'react'
 import { drawMap, fit, project, type Frame, type LatLon, type MapPoint, type PlaceAt, type Theme } from '@bt-synergy/language-pack-client'
 import type { PrototypeData } from '../../prototype/data'
-import type { BasemapHere } from '../../resources/v3/basemapV3'
+import type { Roads } from '@bt-synergy/language-pack-v3'
+import { roadsV3, type BasemapHere } from '../../resources/v3/basemapV3'
 import { bookPlaces, citeOfVerse, mapPoints, neighbours, sheetBounds, type Bbox } from '../../resources/v3/placesV3'
 import { badgesOf, canAdd, daysText, drawnIn, growBounds, legsOf, nearestStop, roundKm, totalOf, type DayRange, type Leg, type Total } from '../../resources/v3/routeV3'
 import { useI18n, useT, type T } from '../i18n/i18n'
@@ -51,26 +52,35 @@ const daysIn = (t: T, num: (n: number) => string, r: DayRange): string => {
 
 const kmIn = (t: T, num: (n: number) => string, km: number): string => t('ayudas.recorridoKm', { km: num(roundKm(km)) })
 
-/** On foot, on horseback and, when the leg has it, by ship. */
-const movesIn = (t: T, num: (n: number) => string, days: { foot: DayRange; horse: DayRange; ship?: DayRange }): string[] => [
+/** Land travel times, for one leg or the whole route. */
+const movesIn = (t: T, num: (n: number) => string, days: { foot: DayRange; horse: DayRange }): string[] => [
   t('ayudas.recorridoAPie', { dias: daysIn(t, num, days.foot) }),
   t('ayudas.recorridoACaballo', { dias: daysIn(t, num, days.horse) }),
-  ...(days.ship ? [t('ayudas.recorridoEnBarco', { dias: daysIn(t, num, days.ship) })] : []),
 ]
 
 /** A leg in words: the head («Jope → Nínive: unos 880 km.») and the lines under it. */
 export function legWords(t: T, num: (n: number) => string, leg: Leg): { head: string; lines: string[] } {
   const ends = { de: leg.from.name, a: leg.to.name }
   const head = leg.km !== undefined && leg.why !== 'cerca' ? t('ayudas.recorridoTramo', { ...ends, km: kmIn(t, num, leg.km) }) : t('ayudas.recorridoTramoSin', ends)
-  if (leg.days) return { head, lines: movesIn(t, num, leg.days) }
-  if (leg.why === 'cerca') return { head, lines: [t('ayudas.recorridoCerca')] }
+  const lines: string[] = []
+  if (leg.road) {
+    lines.push(t('ayudas.recorridoRomano'))
+    if (leg.road.roadSure !== 3) lines.push(t('ayudas.recorridoIncierto'))
+  }
+  if (leg.days) {
+    const { ship } = leg.days
+    lines.push(...movesIn(t, num, leg.days))
+    if (ship) lines.push(t(leg.road ? 'ayudas.recorridoBarcoDirecto' : 'ayudas.recorridoEnBarco', { dias: daysIn(t, num, ship) }))
+    return { head, lines }
+  }
+  if (leg.why === 'cerca') return { head, lines: [...lines, t('ayudas.recorridoCerca')] }
   const motive = {
     dudoso: 'ayudas.recorridoMotivoDudoso',
     region: 'ayudas.recorridoMotivoRegion',
     agua: 'ayudas.recorridoMotivoAgua',
     sinPunto: 'ayudas.recorridoMotivoSinPunto',
   }[leg.why ?? 'dudoso']
-  return { head, lines: [t('ayudas.recorridoSinTiempo', { motivo: t(motive, { lugar: leg.because?.name ?? leg.to.name }) })] }
+  return { head, lines: [...lines, t('ayudas.recorridoSinTiempo', { motivo: t(motive, { lugar: leg.because?.name ?? leg.to.name }) })] }
 }
 
 /** The total of two or more legs in words. */
@@ -85,10 +95,32 @@ export function totalWords(t: T, num: (n: number) => string, total: Total): { he
 /** What was drawn: the map's SVG, the SVG of the line over it, the frame they share, and the points drawn (for a touch). */
 export type RouteDrawn = { svg: string; overlay: string; frame: Frame; points: MapPoint[] }
 
+/** Remember only the extremes of the detours, even when repeatedly clearing a long route. */
+export function roadBounds(extra: LatLon[], legs: readonly Leg[]): LatLon[] {
+  let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity
+  for (const leg of legs) {
+    if (!leg.road || leg.offMap) continue
+    for (const [lon, lat] of leg.road.path) {
+      west = Math.min(west, lon)
+      east = Math.max(east, lon)
+      south = Math.min(south, lat)
+      north = Math.max(north, lat)
+    }
+  }
+  if (!Number.isFinite(west)) return extra
+  for (const { lon, lat } of extra) {
+    west = Math.min(west, lon)
+    east = Math.max(east, lon)
+    south = Math.min(south, lat)
+    north = Math.max(north, lat)
+  }
+  return [{ lat: south, lon: west }, { lat: north, lon: east }]
+}
+
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** The SVG over the map: a dashed line for each segment, in the frame's pixels. */
-export function routeOverlay(frame: Frame, segments: readonly (readonly [LatLon, LatLon])[], color: string): string {
+/** Traces use degrees, unlike the raw road network. Keep gaps between disconnected legs. */
+export function routeOverlay(frame: Frame, segments: readonly (readonly [LatLon, LatLon])[], color: string, traces: [number, number][][] = []): string {
   const lines = segments
     .map(([a, b]) => {
       const [x1, y1] = project(frame, a.lat, a.lon)
@@ -96,7 +128,11 @@ export function routeOverlay(frame: Frame, segments: readonly (readonly [LatLon,
       return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`
     })
     .join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${frame.width} ${frame.height}" width="${frame.width}" height="${frame.height}" aria-hidden="true" focusable="false"><g fill="none" stroke="${esc(color)}" stroke-width="2.5" stroke-dasharray="6 4" stroke-linecap="round" opacity="0.95">${lines}</g></svg>`
+  const paths = traces.map((path) => {
+    const points = path.map(([lon, lat]) => project(frame, lat, lon).map((n) => n.toFixed(1)).join(',')).join(' ')
+    return `<polyline stroke-dasharray="none" stroke-linejoin="round" points="${points}"/>`
+  }).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${frame.width} ${frame.height}" width="${frame.width}" height="${frame.height}" aria-hidden="true" focusable="false"><g fill="none" stroke="${esc(color)}" stroke-width="2.5" stroke-dasharray="6 4" stroke-linecap="round" opacity="0.95">${lines}${paths}</g></svg>`
 }
 
 /**
@@ -109,6 +145,7 @@ export function routeMapSvg(o: {
   place: PlaceAt
   stops: readonly PlaceAt[]
   legs: readonly Leg[]
+  roads?: Roads | null
   near: readonly PlaceAt[]
   bbox: Bbox
   basemap: BasemapHere['basemap']
@@ -129,7 +166,9 @@ export function routeMapSvg(o: {
     points.push({ id: p.id, lat: p.lat!, lon: p.lon!, sure: 3, form: 1, label: p.name, badge: badges.get(p.id)! })
   }
   // A wider margin than fit's 28 px: a name goes beside its dot, and a stop at the edge (Nineveh) would lose it.
-  const frame = fit(o.bounds, o.width, o.height, LABEL_MARGIN)
+  const visible = o.legs.filter((l) => !l.offMap)
+  const traces = visible.flatMap((l) => l.road ? [l.road.path] : [])
+  const frame = fit([...o.bounds, ...roadBounds([], visible)], o.width, o.height, LABEL_MARGIN)
   const summary = o.stops.length
     ? o.t('ayudas.recorridoResumen', { lugares: o.stops.map((p) => p.name).join(', ') })
     : o.near.length
@@ -138,6 +177,7 @@ export function routeMapSvg(o: {
   const svg = drawMap({
     points,
     basemap: o.basemap,
+    ...(o.roads ? { roads: o.roads } : {}),
     frame,
     theme: o.theme,
     ...(o.dir ? { dir: o.dir } : {}),
@@ -145,8 +185,8 @@ export function routeMapSvg(o: {
     ...(o.measure ? { measure: o.measure } : {}),
     fontSize: 12,
   })
-  const segments = o.legs.filter((l) => !l.offMap).map((l) => [{ lat: l.from.lat!, lon: l.from.lon! }, { lat: l.to.lat!, lon: l.to.lon! }] as const)
-  return { svg, overlay: routeOverlay(frame, segments, o.theme.route), frame, points }
+  const segments = visible.filter((l) => !l.road).map((l) => [{ lat: l.from.lat!, lon: l.from.lon! }, { lat: l.to.lat!, lon: l.to.lon! }] as const)
+  return { svg, overlay: routeOverlay(frame, segments, o.theme.route, traces), frame, points }
 }
 
 /** Draws the sheet's map at the box's width, again when the theme changes. Null until the box is measured. */
@@ -158,19 +198,19 @@ function useRouteMap(o: Omit<Parameters<typeof routeMapSvg>[0], 'width' | 'theme
   const [box, setBoxState] = useState<HTMLElement | null>(null)
   const width = useBoxWidth(box)
   const tick = useThemeTick()
-  const { place, stops, legs, near, bbox, basemap, bounds, height, dir } = o
+  const { place, stops, legs, near, bbox, basemap, bounds, height, dir, roads } = o
   const drawn = useMemo(
     () => {
       if (!basemap || width <= 0) return null
       try {
-        return routeMapSvg({ t, place, stops, legs, near, bbox, basemap: basemap.basemap, bounds, width, height, theme: currentMapTheme(), ...(dir ? { dir } : {}), measure: measureText(12) })
+        return routeMapSvg({ t, place, stops, legs, roads, near, bbox, basemap: basemap.basemap, bounds, width, height, theme: currentMapTheme(), ...(dir ? { dir } : {}), measure: measureText(12) })
       } catch {
         return null // a map that cannot be drawn is no map; the list stays
       }
     },
     // `tick`: the colours come from the page, not from the arguments
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, place, stops, legs, near, bbox, basemap, bounds, width, height, dir, tick],
+    [t, place, stops, legs, roads, near, bbox, basemap, bounds, width, height, dir, tick],
   )
   return { setBox: useCallback((el: HTMLElement | null) => setBoxState(el), []), drawn }
 }
@@ -212,6 +252,8 @@ export function PlaceSheetView({
   setBox,
   onMapClick,
   stops,
+  legs = legsOf(stops, state.bbox),
+  hasRoads,
   notice,
   book,
   bookOpen,
@@ -230,6 +272,8 @@ export function PlaceSheetView({
   setBox?(el: HTMLElement | null): void
   onMapClick?(e: MouseEvent<HTMLElement>): void
   stops: readonly PlaceAt[]
+  legs?: readonly Leg[]
+  hasRoads?: boolean
   /** «Ya es la última parada». */
   notice: boolean
   /** The places of the whole book: undefined while asking, null when they could not be asked. */
@@ -246,7 +290,7 @@ export function PlaceSheetView({
   const inChapter = new Set(chapter.map((p) => p.id))
   const others = (book ?? []).filter((p) => !inChapter.has(p.id))
   const outside = (p: PlaceAt) => p.sure > 0 && base !== null && !drawnIn(p, state.bbox)
-  const legs = legsOf(stops, state.bbox)
+  const usesRoads = legs.some((leg) => leg.road)
   const total = legs.length > 1 ? totalWords(t, num, totalOf(legs)) : null
   const credited = (sources.length ? sources : ['openbibleinfo/Bible-Geocoding-Data']).map(sourceName).join(', ')
   return (
@@ -291,6 +335,7 @@ export function PlaceSheetView({
               return (
                 <div key={i} className="route-leg">
                   <p className="route-leg-head">{words.head}</p>
+                  {usesRoads && !leg.road && leg.km !== undefined && <p className="quiet route-leg-line">{t('ayudas.recorridoRecto')}</p>}
                   {words.lines.map((line) => (
                     <p key={line} className="route-leg-line">
                       {line}
@@ -310,7 +355,7 @@ export function PlaceSheetView({
                 ))}
               </div>
             )}
-            <p className="quiet">{t('ayudas.recorridoLinea')}</p>
+            <p className="quiet">{t(usesRoads ? 'ayudas.recorridoEstimado' : 'ayudas.recorridoLinea')}</p>
           </div>
         )}
         {stops.length > 0 && (
@@ -339,6 +384,7 @@ export function PlaceSheetView({
           )}
         </details>
         <p className="quiet place-map-credit">{t('ayudas.mapaCredito', { fuentes: credited })}</p>
+        {hasRoads && <p className="quiet place-map-credit">{t('ayudas.mapaCreditoCaminos')}</p>}
       </div>
     </>
   )
@@ -359,8 +405,9 @@ export function PlaceSheet({ data, state, dir, onClose }: { data: PrototypeData;
   const [bookOpen, setBookOpen] = useState(false)
   const near = useMemo(() => neighbours(place, state.chapter ?? [], state.bbox, 1000), [place, state])
   const bounds = useMemo(() => [...sheetBounds(place, near), ...extra], [place, near, extra])
-  const legs = useMemo(() => legsOf(stops, state.bbox), [stops, state.bbox])
-  const { setBox, drawn } = useRouteMap({ place, stops, legs, near, bbox: state.bbox, basemap: base, bounds, height: ROUTE_MAP_HEIGHT, ...(dir ? { dir } : {}) })
+  const roads = useLookup(Boolean(base), data.language, `roads|${base?.id}`, () => roadsV3(data.language)) ?? null
+  const legs = useMemo(() => legsOf(stops, state.bbox, roads), [stops, state.bbox, roads])
+  const { setBox, drawn } = useRouteMap({ place, stops, legs, roads, near, bbox: state.bbox, basemap: base, bounds, height: ROUTE_MAP_HEIGHT, ...(dir ? { dir } : {}) })
   const book = useLookup<PlaceAt[]>(bookOpen, data.language, `book|${data.book.id}`, (reader) => bookPlaces(reader, data.book.id))
 
   const add = (p: PlaceAt) => {
@@ -375,6 +422,11 @@ export function PlaceSheet({ data, state, dir, onClose }: { data: PrototypeData;
       const at = { lat: p.lat!, lon: p.lon! }
       if (growBounds(bounds, at, drawn.frame, LABEL_MARGIN) !== bounds) setExtra((e) => [...e, at])
     }
+  }
+  const remove = (index?: number) => {
+    setExtra(roadBounds(extra, legs))
+    setNotice(false)
+    setStops(index === undefined ? [] : stops.filter((_, j) => j !== index))
   }
   const onMapClick = (e: MouseEvent<HTMLElement>) => {
     if (!drawn) return
@@ -395,18 +447,14 @@ export function PlaceSheet({ data, state, dir, onClose }: { data: PrototypeData;
         setBox={setBox}
         onMapClick={onMapClick}
         stops={stops}
+        legs={legs}
+        hasRoads={!!roads}
         notice={notice}
         book={bookOpen ? book : undefined}
         bookOpen={bookOpen}
         onAdd={add}
-        onRemove={(i) => {
-          setNotice(false)
-          setStops(stops.filter((_, j) => j !== i))
-        }}
-        onClear={() => {
-          setNotice(false)
-          setStops([])
-        }}
+        onRemove={remove}
+        onClear={() => remove()}
         onBook={setBookOpen}
       />
     </Sheet>

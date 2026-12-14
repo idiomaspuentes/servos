@@ -1,13 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { Roads } from '@bt-synergy/language-pack-v3'
 import { describe, expect, it } from 'vitest'
-import { fit, LIGHT_REFERENCE, LIGHT_THEME, type PlaceAt } from '@bt-synergy/language-pack-client'
+import { fit, LIGHT_REFERENCE, LIGHT_THEME, project, type PlaceAt } from '@bt-synergy/language-pack-client'
 import en from '../i18n/en.json'
 import es from '../i18n/es.json'
 import { TEST_BASEMAP } from '../../resources/v3/testing/sample'
 import { legsOf, roundKm } from '../../resources/v3/routeV3'
 import { sheetBounds } from '../../resources/v3/placesV3'
 import type { PlaceMapState } from './PlaceMap'
-import { legWords, numberIn, PlaceSheetView, routeMapSvg, routeOverlay, sourceName, totalWords } from './RouteSheet'
+import { legWords, numberIn, PlaceSheetView, roadBounds, routeMapSvg, routeOverlay, sourceName, totalWords } from './RouteSheet'
 
 const texts = es as Record<string, string>
 const t = (key: string, values: Record<string, string | number> = {}) => (texts[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? ''))
@@ -52,6 +53,44 @@ const view = (o: Partial<Parameters<typeof PlaceSheetView>[0]> = {}) =>
   )
 
 describe('PlaceSheetView', () => {
+  it('distinguishes a road trace from a straight leg and credits the network', () => {
+    const roads: Roads = {
+      bbox: [...bbox],
+      nodes: [[3520, 3327], [3537, 3356]],
+      edges: [{ a: 0, b: 1, km: 59, sure: 2, points: [[3520, 3327], [3540, 3340], [3537, 3356]] }],
+    }
+    const stops = [{ ...tyre, form: 5 as const }, at('lug:sidon', 'Sidón', 33.56, 35.37, 3, 32001003, 5), nineveh]
+    const legs = legsOf(stops, bbox, roads)
+    const map = routeMapSvg({ t, place: tyre, stops, legs, roads, near: [], bbox, basemap: TEST_BASEMAP, bounds: sheetBounds(tyre, stops), width: 375, height: 280, theme })
+    expect(map.svg).toContain('map-road-unsure')
+    expect(map.overlay.match(/<polyline/g)).toHaveLength(1)
+    expect(map.overlay).toContain(project(map.frame, 33.40, 35.40).map((n) => n.toFixed(1)).join(','))
+    expect(map.overlay.match(/<line /g)).toHaveLength(1)
+    const html = view({ stops, legs, map, hasRoads: true })
+    expect(html).toContain('Tiro → Sidón: unos 59 km.')
+    expect(html).toContain('Por caminos de la época romana.')
+    expect(html).toContain('Parte del camino es incierta.')
+    expect(html).toMatch(/En barco, [^.]+ en línea recta\./)
+    expect(html).toContain('En línea recta.')
+    expect(html).not.toContain('Medido en línea recta')
+    expect(html).toContain('Itiner-e')
+    expect(view()).not.toContain('Itiner-e')
+  })
+
+  it('keeps a detour in frame after clearing the stops', () => {
+    const stops = [joppa, tyre]
+    const legs = legsOf(stops, bbox)
+    const detour: [number, number][] = [[34.9, 33.2], [36, 37], [35.2, 33.27]]
+    legs[0]!.road = { from: joppa.id, to: tyre.id, onRoad: true, roadKm: 900, offKm: 0, km: 900, straightKm: 29, path: detour, near: false }
+    const bounds = sheetBounds(joppa, [tyre])
+    const extra = roadBounds([], legs)
+    const options = { t, place: joppa, near: [tyre], bbox, basemap: TEST_BASEMAP, width: 375, height: 280, theme }
+    const before = routeMapSvg({ ...options, stops, legs, bounds })
+    const after = routeMapSvg({ ...options, stops: [], legs: [], bounds: [...bounds, ...extra] })
+    expect(before.frame).not.toEqual(fit(bounds, 375, 280, 64))
+    expect(after.frame).toEqual(before.frame)
+  })
+
   it('without stops asks to touch the places, and shows no route', () => {
     const html = view()
     expect(html).toContain('Toque los lugares en el orden del viaje.')

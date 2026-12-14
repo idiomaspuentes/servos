@@ -3,6 +3,10 @@
 Fecha: 26 de noviembre de 2026. Estado: diseño por aprobar. Sigue a «El mapa de un lugar»
 (`2026-11-26-mapa-de-un-lugar-design.md`, idiomaspuentes/servos#54).
 
+Actualización del 14 de diciembre. El [plan de caminos antiguos](../plans/2026-12-14-caminos-antiguos.md)
+amplía el dibujo y el cálculo de los días cuando el paquete trae la red de caminos. Las reglas de línea recta
+que siguen se conservan para los recorridos sin caminos.
+
 ## Para qué
 
 Abel (26 de noviembre): en el mapa grande, tocar un lugar y otro para ver el camino entre ellos y cuánto se tarda

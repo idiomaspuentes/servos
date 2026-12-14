@@ -4,7 +4,8 @@
  * of the stops, which place a touch means, and the bounds of the frame. The drawing is `drawMap`; the list is
  * `PlaceMap.tsx`.
  */
-import { distance, project, trip, type Frame, type LatLon, type PlaceAt } from '@bt-synergy/language-pack-client'
+import { distance, project, roadTrip, travelDaysMixed, trip, type Frame, type LatLon, type PlaceAt, type RoadLeg } from '@bt-synergy/language-pack-client'
+import type { Roads } from '@bt-synergy/language-pack-v3'
 import { inBasemap, type Bbox } from './placesV3'
 
 export type DayRange = { low: number; high: number }
@@ -16,6 +17,8 @@ export type Leg = {
   from: PlaceAt
   to: PlaceAt
   km?: number
+  /** Only present when the land trip follows roads. The ship still uses the straight distance. */
+  road?: RoadLeg
   days?: LegDays
   /** Set when `days` is absent; `cerca` still counts as no days for the total. */
   why?: NoTime
@@ -45,18 +48,40 @@ function whyNoTime(a: PlaceAt, b: PlaceAt, near: boolean): { why: NoTime; becaus
   return { why: 'dudoso', because: pair.find((p) => p.sure === 1) ?? a }
 }
 
+/** Index by arrival stop. roadTrip skips unmeasurable stops, so split at each gap before routing. */
+function roadsByArrival(stops: readonly PlaceAt[], bbox: Bbox, roads: Roads): Map<number, RoadLeg> {
+  const paths = new Map<number, RoadLeg>()
+  const routable = (p: PlaceAt) => drawnIn(p, bbox) && p.form !== 2 && p.form !== 3
+  let start = 0
+  for (let end = 0; end <= stops.length; end++) {
+    if (end < stops.length && routable(stops[end]!)) continue
+    if (end - start >= 2) {
+      const { legs } = roadTrip(roads, stops.slice(start, end))
+      legs.forEach((leg, index) => {
+        if (leg.onRoad) paths.set(start + index + 1, leg)
+      })
+    }
+    start = end + 1
+  }
+  return paths
+}
+
 /** One leg for each pair of stops that follow each other. */
-export function legsOf(stops: readonly PlaceAt[], bbox: Bbox): Leg[] {
+export function legsOf(stops: readonly PlaceAt[], bbox: Bbox, roads?: Roads | null): Leg[] {
   const legs: Leg[] = []
+  const paths = roads && roadsByArrival(stops, bbox, roads)
   for (let i = 1; i < stops.length; i++) {
     const from = stops[i - 1]!
     const to = stops[i]!
     const got = trip(from, to)
-    const km = got?.km ?? (hasPoint(from) && hasPoint(to) ? distance({ lat: from.lat!, lon: from.lon! }, { lat: to.lat!, lon: to.lon! }).km : undefined)
+    const road = paths?.get(i)
+    const km = road?.km ?? got?.km ?? (hasPoint(from) && hasPoint(to) ? distance({ lat: from.lat!, lon: from.lon! }, { lat: to.lat!, lon: to.lon! }).km : undefined)
     const leg: Leg = { from, to, offMap: !drawnIn(from, bbox) || !drawnIn(to, bbox) }
     if (km !== undefined) leg.km = km
-    if (got?.days) leg.days = got.days
-    else Object.assign(leg, whyNoTime(from, to, got?.near === true))
+    if (road) leg.road = road
+    if (road?.days) leg.days = { ...got?.days, ...road.days }
+    else if (!road && got?.days) leg.days = got.days
+    else Object.assign(leg, whyNoTime(from, to, road?.near ?? got?.near ?? false))
     legs.push(leg)
   }
   return legs
@@ -65,25 +90,34 @@ export function legsOf(stops: readonly PlaceAt[], bbox: Bbox): Leg[] {
 export type Total = { km: number; foot?: DayRange; horse?: DayRange; missing: number }
 
 /**
- * The sum of the legs: the km that are known, and the sums of the low and of the high days on foot and on horseback.
+ * Sum the known km. With roads, round days once for the whole journey; otherwise keep the per-leg sums.
  * A leg that is the same place counts as no days; any other leg without days leaves the total without days (`missing`
  * counts them). The ship is never summed.
  */
 export function totalOf(legs: readonly Leg[]): Total {
   let km = 0
   let missing = 0
+  const mixed = legs.some((leg) => leg.road)
+  const distances = { roadKm: 0, offKm: 0 }
   const foot = { low: 0, high: 0 }
   const horse = { low: 0, high: 0 }
   for (const leg of legs) {
     km += leg.km ?? 0
-    if (leg.days) {
+    if (!leg.days) {
+      if (leg.why !== 'cerca') missing++
+    } else if (mixed) {
+      distances.roadKm += leg.road?.roadKm ?? 0
+      distances.offKm += leg.road?.offKm ?? leg.km ?? 0
+    } else {
       foot.low += leg.days.foot.low
       foot.high += leg.days.foot.high
       horse.low += leg.days.horse.low
       horse.high += leg.days.horse.high
-    } else if (leg.why !== 'cerca') missing++
+    }
   }
-  return missing > 0 ? { km, missing } : { km, foot, horse, missing }
+  if (missing > 0) return { km, missing }
+  if (mixed) return { km, foot: travelDaysMixed(distances, 'foot'), horse: travelDaysMixed(distances, 'horse'), missing }
+  return { km, foot, horse, missing }
 }
 
 /** Km rounded to 10 above 100, to 1 otherwise. */

@@ -12,6 +12,8 @@ const TOKENS: [keyof Theme, string][] = [
   ['coast', '--map-coast'],
   ['lake', '--map-lake'],
   ['river', '--map-river'],
+  ['road', '--map-road'],
+  ['roadUnsure', '--map-road-unsure'],
   ['route', '--map-route'],
   ['point', '--map-point'],
   ['pointHollow', '--map-point-hollow'],
