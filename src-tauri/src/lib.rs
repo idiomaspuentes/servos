@@ -4,6 +4,8 @@
 //! and a file the app made is saved where the person chooses, in the system's save dialog; a link to a page on the
 //! internet (Door43) opens in the computer's browser. The window remembers its size and place.
 
+mod lock;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -100,11 +102,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .manage(Waiting(Mutex::new(shared_files(&args, &cwd))))
-        .invoke_handler(tauri::generate_handler![opened_files, save_file])
+        .invoke_handler(tauri::generate_handler![opened_files, save_file, lock::lock_available, lock::lock_ask, lock::lock_secure])
         // The window is made here, not from the configuration alone, to say where its links to the internet go.
         .setup(|app| {
             let config = app.config().app.windows.first().cloned().ok_or("no window in tauri.conf.json")?;
             let window = WebviewWindowBuilder::from_config(app.handle(), &config)?
+                // Captures stay blocked from the first frame when the person chose so (kept by `lock_secure`).
+                .content_protected(lock::saved_secure(app.handle()))
                 .on_new_window(|url, _| {
                     if opens_in_browser(&url) {
                         let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
@@ -112,6 +116,7 @@ pub fn run() {
                     NewWindowResponse::Deny
                 })
                 .build()?;
+            lock::watch_session(app.handle());
             // The size it had last time comes back with it, even one smaller than its least (saved by an earlier
             // Servos, or on a screen with another scaling): below that the app lays itself out for a phone.
             let least = LogicalSize::new(config.min_width.unwrap_or(0.0), config.min_height.unwrap_or(0.0));

@@ -8,6 +8,8 @@ import { appLabel } from '../frame/version'
 import { accountOf, hostName } from '../projects/door43'
 import { copiesHere } from '../frame/copies'
 import { useCopies, whenCopied } from './CopiesSheet'
+import { lockPlatform } from '../frame/lock'
+import { useDeviceLock, useLockSettings } from './LockSheet'
 
 export function PersonMenu({
   person,
@@ -20,6 +22,8 @@ export function PersonMenu({
   onTranslate,
   onDoor43,
   onCopies,
+  onLockSheet,
+  onLockNow,
   archived = 0,
   onArchived,
   onAbout,
@@ -38,6 +42,10 @@ export function PersonMenu({
   onDoor43(): void
   /** The copy on a memory card (only in the app for phones). */
   onCopies(): void
+  /** Opens «Al abrir Servos»: the lock and no screenshots. */
+  onLockSheet(): void
+  /** Locks Servos now (shown only with the lock on). */
+  onLockNow(): void
   /** How many projects are in the archive: its row shows only when there is one. */
   archived?: number
   /** Opens the archived projects. */
@@ -50,6 +58,10 @@ export function PersonMenu({
   const [name, setName] = useState('')
   const [theme, setThemeState] = useState<Theme>(themeOf)
   const copies = useCopies()
+  const lock = useLockSettings()
+  const lockKind = lockPlatform().kind
+  const deviceLock = useDeviceLock()
+  const lockHere = lockKind !== 'web' && deviceLock === true
   return (
     <Sheet title={t('persona.menu', { nombre: person })} onClose={onClose} dirty={adding && name.trim() !== ''} menu>
       <MenuRow label={t('persona.recibir')} description={t('persona.recibirAyuda')} onClick={onReceive} />
@@ -105,6 +117,8 @@ export function PersonMenu({
           onClick={onCopies}
         />
       )}
+      <MenuRow label={t('bloqueo.fila')} description={t(lockKind === 'web' ? 'bloqueo.filaAyuda.web' : 'bloqueo.filaAyuda')} onClick={onLockSheet} />
+      {lock.on && lockHere && <MenuRow label={t('bloqueo.cerrarAhora')} onClick={onLockNow} />}
       {archived > 0 && onArchived && (
         <MenuRow label={t('archivo.titulo')} description={archived === 1 ? t('archivo.menuUno') : t('archivo.menuVarios', { n: archived })} onClick={onArchived} />
       )}

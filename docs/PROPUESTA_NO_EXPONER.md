@@ -71,7 +71,7 @@ Lo que no cambia nada para quien trabaja y deja menos a la vista. No depende del
 |---|---|---|---|---|
 | E | **Compartir cerrado**: el `.servos` va con contraseña, con **el mismo cifrado de las copias** (AES-GCM, rama `claude/copia-en-tarjeta`). La contraseña se acuerda en persona; Recibir la pide y puede recordarla para ese proyecto | Siempre con contraseña, sin preguntar. Con «Cualquiera…», como hoy | Mediano (el cifrado ya está; falta Recibir) | Quien sabe la contraseña; una contraseña olvidada deja ese archivo sin abrir (el trabajo sigue en el teléfono que lo mandó) |
 | F | **Nombre que no dice nada**: «copia-18-10.servos» en lugar del proyecto, el libro y la persona; es también lo que muestra la hoja de compartir. Quien recibe ve de quién es al abrirlo en Recibir, después de la contraseña. El modo viaja **dentro** del archivo cerrado | Siempre. Con «Cualquiera…», el nombre de hoy | Chico | Que alguien sepa que es un archivo de Servos (la extensión) |
-| G | **Bloqueo de la app con el del propio teléfono**: al abrir Servos y al volver a él (cuándo, en la sección 6), pide la huella, la cara o el PIN del teléfono (Android `BiometricPrompt` con credencial del aparato; Windows Hello). Nada nuevo que recordar ni que perder. En la PWA, donde no hay eso, un PIN de la app | Se ofrece una vez (sección 4); se enciende o apaga en Ajustes. Es del aparato, no del proyecto: basta que un proyecto sea «Solo el equipo» para ofrecerlo | Mediano | El teléfono que se entrega con Servos ya abierto; quien obliga a abrirlo; el teléfono sin bloqueo propio (la app lo dice y no lo ofrece); herramientas forenses (lo guardado no se cifra) |
+| G | **Bloqueo de la app con el del propio teléfono**: al abrir Servos y al volver a él (cuándo, en la sección 6), pide la huella, la cara o el PIN del teléfono (Android `BiometricPrompt` con credencial del aparato; Windows Hello). Nada nuevo que recordar ni que perder. En el navegador no hay bloqueo: la hoja dice que se use la app (Abel, 4 de diciembre; ver #37) | Se ofrece una vez (sección 4); se enciende o apaga en el menú de la persona, en «Al abrir Servos». Es del aparato, no del proyecto: basta que un proyecto sea «Solo el equipo» para ofrecerlo | Mediano | El teléfono que se entrega con Servos ya abierto; quien obliga a abrirlo; el teléfono sin bloqueo propio (la app lo dice y no lo ofrece); herramientas forenses (lo guardado no se cifra) |
 | H | **Sin capturas** (`FLAG_SECURE` en Android, `contentProtected` en la ventana de Tauri): la pantalla de Servos sale negra en capturas, en grabaciones, al compartir la pantalla y en apps recientes, también en Android 12 o menos | **Lo decide cada quien para sí**, en Ajustes de la app, en «Al abrir Servos», junto al bloqueo (Abel, 18 de octubre). Apagado de entrada; la tarjeta del bloqueo lo ofrece en una fila más. Vale para todo Servos en ese aparato, no por proyecto | Chico | Una foto de la pantalla con otro teléfono |
 | I | **Nombre e ícono discretos**: «Cuaderno» o «Notas», con un ícono neutro (Android `activity-alias`, uno por nombre). La primera pantalla tampoco dice Servos hasta pasar el bloqueo | Se ofrece una vez, junto con el bloqueo; se cambia en Ajustes. Es del aparato | Mediano en Android; en Windows, renombrar el acceso del menú Inicio; en la PWA no se puede | El nombre del paquete (`org.idiomaspuentes.servos`) en Ajustes › Apps; cambiarlo haría perder el trabajo. Algunos lanzadores quitan el acceso de la pantalla de inicio |
 | J | **Después de recibir**: «El archivo sigue en Descargas. ¿Lo borro?» cuando Android da permiso; si no, dice dónde está | Solo en un proyecto «Solo el equipo» | Chico a mediano | Copias en WhatsApp o en su nube |
@@ -140,9 +140,15 @@ los textos del sistema sin «Biblia» (A), lo de `cache/compartir` se borra pasa
 compartir (B), y las apps recientes sin foto (C). En Ajustes del proyecto, «Olvidar la contraseña en este
 teléfono» (solo cuando el aparato la tiene): lo próximo que se comparta, reciba o copie la pide otra vez.
 
-**Después**, en este orden: el **bloqueo** (G) con su tarjeta y la opción **sin capturas** (H), porque cubren el
-teléfono que alguien toma; el repositorio privado al publicar (K) y la línea de Door43 (D); y al final el **nombre e ícono
-discretos** (I) y lo de después de recibir (J).
+**Hecho** (4 dic 2026, rama `claude/bloqueo-37`, issue #37): el **bloqueo** (G) y **sin capturas** (H). En el teléfono
+(Android) y en Windows, Servos pide el bloqueo del propio aparato (huella, PIN, Windows Hello) al abrirse y al volver
+tras un tiempo a elegir (enseguida, 1 minuto, 5 minutos). Se ofrece una vez en una tarjeta en los proyectos «Solo el
+equipo», se elige en el menú de la persona, en «Al abrir Servos», y «Cerrar Servos ahora» lo pide de inmediato. «Sin
+capturas» impide capturas y grabaciones de pantalla. En el navegador no hay bloqueo, y no hay PIN por persona (decidido
+en #42). Diseño: `docs/superpowers/specs/2026-12-04-bloqueo-y-sin-capturas-design.md`.
+
+**Después**, en este orden: el repositorio privado al publicar (K) y la línea de Door43 (D); y al final el **nombre e
+ícono discretos** (I) y lo de después de recibir (J).
 
 ## 6. Decidido con Abel (18 de octubre)
 

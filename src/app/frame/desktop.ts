@@ -6,6 +6,7 @@
  */
 
 import { arrive, type Arrived } from './arriving'
+import { withDialog } from './lock'
 
 /** Whether this is the app for computers: Tauri puts itself in the window. */
 export const onDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -32,8 +33,12 @@ export function receiveOpenedFiles() {
  */
 export async function saveOnDesktop(name: string, text: string | Uint8Array): Promise<string | null> {
   const { invoke } = await import('@tauri-apps/api/core')
-  if (typeof text !== 'string') return invoke<string | null>('save_file', { name, text: '', bytes: Array.from(text) })
-  return invoke<string | null>('save_file', { name, text })
+  // The save dialog takes the window's focus: that is not leaving Servos.
+  return withDialog(() =>
+    typeof text !== 'string'
+      ? invoke<string | null>('save_file', { name, text: '', bytes: Array.from(text) })
+      : invoke<string | null>('save_file', { name, text }),
+  )
 }
 
 /**

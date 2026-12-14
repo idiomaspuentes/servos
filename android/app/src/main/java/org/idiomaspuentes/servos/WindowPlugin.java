@@ -1,5 +1,6 @@
 package org.idiomaspuentes.servos;
 
+import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -25,6 +26,8 @@ public class WindowPlugin extends Plugin {
     public void setBackground(PluginCall call) {
         try {
             ground = Color.parseColor(call.getString("color", ""));
+            // The lock's cover (LockPlugin) takes this colour, so it hides the page without a flash of another one.
+            getContext().getSharedPreferences("servos.ventana", Context.MODE_PRIVATE).edit().putInt("ground", ground).apply();
             getActivity().runOnUiThread(this::paint);
             call.resolve();
         } catch (IllegalArgumentException e) {

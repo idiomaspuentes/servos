@@ -3564,6 +3564,7 @@ name = "servos"
 version = "0.1.0-rc.3"
 dependencies = [
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -3571,6 +3572,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-sql",
  "tauri-plugin-window-state",
+ "windows",
+ "windows-future",
 ]
 
 [[package]]

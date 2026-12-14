@@ -76,7 +76,8 @@ la misma; las preguntas no.
 - No hay contraseña ni PIN por persona. **Decidido (3 de diciembre de 2026):** a quien toma el teléfono lo detiene el
   bloqueo de la app, que pide la huella, la cara o el PIN del propio teléfono ([`PROPUESTA_NO_EXPONER.md`](PROPUESTA_NO_EXPONER.md),
   G; #37). Un PIN por persona sería otra clave que olvidar, y sin internet no habría cómo recuperarla. Entre compañeros
-  del mismo aparato basta el nombre que lleva cada cambio.
+  del mismo aparato basta el nombre que lleva cada cambio. **Hecho (4 de diciembre de 2026, #37):** el bloqueo y «Sin
+  capturas», en [`superpowers/specs/2026-12-04-bloqueo-y-sin-capturas-design.md`](superpowers/specs/2026-12-04-bloqueo-y-sin-capturas-design.md).
 - Un proyecto compartido en el mismo aparato tiene un solo libro y un solo diario; cada cambio lleva el nombre de
   quien lo hizo.
 - Cuando haya internet, una persona puede vincular su nombre con su cuenta de Door43 para subir su trabajo

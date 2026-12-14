@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { keepAppOffline } from './frame/appUpdate'
 import { KeepGoing, LastResort } from './frame/Crashed'
-import { keepBrowserMenuToText, receiveOpenedFiles } from './frame/desktop'
-import { followTheme, keepBackButton, receiveArrivingFiles } from './frame/phone'
+import { keepBrowserMenuToText, onDesktop, receiveOpenedFiles } from './frame/desktop'
+import { followTheme, keepBackButton, onPhone, receiveArrivingFiles } from './frame/phone'
+import { setLockPlatform } from './frame/lock'
+import { platformFor } from './frame/lockPhone'
+import { LockGate } from './frame/LockGate'
 import { guardDoor43 } from './frame/door43Pins'
 import { applyTheme, themeOf } from './frame/theme'
 import { moveAlignmentsIn, moveBooksToProjects, openBooks } from './projects/bookText'
@@ -24,6 +27,9 @@ import './wide.css'
 
 // Before the first paint: a person who chose light or dark does not see the other one flash.
 applyTheme(themeOf())
+
+// The lock's platform, before the first render: the phone's native side decides when to lock; on a computer, the page.
+setLockPlatform(platformFor(onPhone() ? 'phone' : onDesktop() ? 'desktop' : 'web'))
 
 // Installed, the app opens without internet: all of it is kept on the phone at the first visit.
 keepAppOffline()
@@ -69,9 +75,11 @@ void openBooks()
       <StrictMode>
         <LastResort>
           <I18nProvider>
-            <KeepGoing>
-              <App />
-            </KeepGoing>
+            <LockGate>
+              <KeepGoing>
+                <App />
+              </KeepGoing>
+            </LockGate>
           </I18nProvider>
         </LastResort>
       </StrictMode>

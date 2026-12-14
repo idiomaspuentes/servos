@@ -19,6 +19,7 @@ import { lock } from '../projects/lockedCopy'
 import { teamKey } from '../projects/teamKeys'
 import { shareProject, withSounds } from '../projects/share'
 import { whenNotTyping } from './online'
+import { withDialog } from './lock'
 import { onPhone } from './phone'
 
 /** Where the copies go, as the person chose it. */
@@ -156,7 +157,8 @@ export async function cardInPhone(): Promise<boolean> {
 export async function setUpCopies(person: string): Promise<'done' | 'declined' | 'failed'> {
   try {
     const { plugin } = await native()
-    const chosen = await plugin.choose()
+    // The folder picker leaves Servos for a moment: a dialog of Servos, with the lock's grace time.
+    const chosen = await withDialog(() => plugin.choose())
     if (!chosen.folder) return 'declined'
     // Each project is copied afresh to the new place.
     setState({ place: { folder: chosen.folder, label: chosen.label ?? '' }, at: null, failed: null })

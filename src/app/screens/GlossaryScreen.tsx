@@ -11,6 +11,7 @@
 import { useRef, useState } from 'react'
 import type { PrototypeData } from '../../prototype/data'
 import { useProjectFont } from '../frame/fonts'
+import { pickFile } from '../frame/lock'
 import { saveFile } from '../frame/saveFile'
 import { Sheet } from '../frame/Sheet'
 import { useT } from '../i18n/i18n'
@@ -203,7 +204,7 @@ export function GlossaryScreen({
             <h3>{t('glosario.recibir')}</h3>
             <p className="quiet">{t('glosario.recibirAyuda')}</p>
             <div className="glossary-actions">
-              <button type="button" className="button-secondary" onClick={() => file.current?.click()}>
+              <button type="button" className="button-secondary" onClick={() => pickFile(file.current)}>
                 {t('glosario.abrirArchivo')}
               </button>
               <button type="button" className="button-secondary" onClick={() => setPasting((p) => !p)}>
