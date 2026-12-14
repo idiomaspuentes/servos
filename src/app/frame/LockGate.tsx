@@ -9,6 +9,7 @@ import {
   lockPlatform,
   lockSettings,
   locksOn,
+  onLockSettings,
   withCredential,
   type LockEvent,
 } from './lock'
@@ -94,6 +95,17 @@ function placed(view: ReactNode): ReactNode {
   return typeof document === 'undefined' ? view : createPortal(view, document.body)
 }
 
+/** Recheck on every desktop retry: Hello may have been removed since the cover went up. */
+export async function verifyOpening(reason: string, remember: (has: boolean) => void): Promise<boolean> {
+  const p = lockPlatform()
+  if (p.kind === 'desktop') {
+    const has = await p.available()
+    remember(has)
+    if (!has) return true
+  }
+  return withCredential(() => p.ask(reason))
+}
+
 export function LockGate({ children }: { children: ReactNode }) {
   const t = useT()
   const [locked, setLocked] = useState(() => {
@@ -115,10 +127,11 @@ export function LockGate({ children }: { children: ReactNode }) {
     // One prompt at a time: a tap on «Abrir» while the first one is open does not make a second.
     if (pending.current) return
     pending.current = true
-    const p = lockPlatform()
     let ok = false
     try {
-      ok = await withCredential(() => p.ask(t('bloqueo.motivo')))
+      ok = await verifyOpening(t('bloqueo.motivo'), (has) => {
+        hasLock.current = deviceHasLock = has
+      })
     } catch {
       /* the lock view stays with «Abrir» */
     } finally {
@@ -132,7 +145,17 @@ export function LockGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     gates.add(apply)
-    return () => void gates.delete(apply)
+    let on = lockSettings().on
+    const stop = onLockSettings(() => {
+      const next = lockSettings().on
+      // A successful activation also covers credentials configured since startup.
+      if (next && !on && lockPlatform().kind === 'desktop') hasLock.current = deviceHasLock = true
+      on = next
+    })
+    return () => {
+      stop()
+      gates.delete(apply)
+    }
   }, [apply])
 
   // The lock view is on the screen: the phone's native cover may go. (Desktop and web: a no-op.)
@@ -167,17 +190,10 @@ export function LockGate({ children }: { children: ReactNode }) {
           }
         })
         .catch(() => {})
-    } else if (current) {
-      void p
-        .available()
-        .then((has) => {
-          if (!alive) return
-          hasLock.current = deviceHasLock = has
-          if (!has) apply(false)
-          else askOnce()
-        })
-        .catch(() => alive && apply(false))
+    } else if (current && p.kind === 'desktop') {
+      askOnce()
     } else {
+      if (current) apply(false)
       void p
         .available()
         .then((has) => void (alive && (hasLock.current = deviceHasLock = has)))

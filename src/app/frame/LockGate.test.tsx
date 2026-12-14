@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import es from '../i18n/es.json'
 import { holdArrivals } from './arriving'
-import { isLocked, lockedAtStart, LockGate, lockNow, LockView, resetLockGateForTests } from './LockGate'
+import { isLocked, lockedAtStart, LockGate, lockNow, LockView, resetLockGateForTests, verifyOpening } from './LockGate'
 import { lockPlatform, saveLockSettings, setLockPlatform, type LockPlatform } from './lock'
 
 vi.mock('../i18n/i18n', () => ({
@@ -50,6 +50,20 @@ describe('the lock screen', () => {
     expect(html).toContain('lock-view')
     expect(html).toMatch(/<div[^>]*aria-hidden="true"[^>]*inert=""[^>]*><p>Jonás<\/p>/)
     expect(isLocked()).toBe(true)
+  })
+
+  it('keeps a failed check distinct from a removed credential, and checks again on retry', async () => {
+    const available = vi.fn().mockRejectedValueOnce(new Error('IPC')).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const ask = vi.fn(async () => false)
+    const remember = vi.fn()
+    setLockPlatform(platform({ kind: 'desktop', available, ask }))
+    await expect(verifyOpening('open', remember)).rejects.toThrow('IPC')
+    expect(remember).not.toHaveBeenCalled()
+    expect(await verifyOpening('open', remember)).toBe(false)
+    expect(remember).toHaveBeenLastCalledWith(true)
+    expect(await verifyOpening('open', remember)).toBe(true)
+    expect(remember).toHaveBeenLastCalledWith(false)
+    expect(ask).toHaveBeenCalledTimes(1)
   })
 
   it('off does not cover', () => {

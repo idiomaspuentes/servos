@@ -39,6 +39,11 @@ pub fn cannot_ask(availability: i32) -> bool {
     matches!(availability, 1..=3)
 }
 
+/// Only confirmed absence can skip a saved lock. Busy and failed checks still require verification.
+pub fn requires_verification(availability: Option<i32>) -> bool {
+    !availability.is_some_and(cannot_ask)
+}
+
 /// Whether the verification came out as `Verified` (0); every other result (cancelled, no device, locked out…) is no.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn verified(result: i32) -> bool {
@@ -64,7 +69,7 @@ mod win {
     use tauri::Emitter;
     use windows::core::{factory, HSTRING};
     use windows::Security::Credentials::UI::{
-        UserConsentVerificationResult, UserConsentVerifier, UserConsentVerifierAvailability,
+        UserConsentVerificationResult, UserConsentVerifier,
     };
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::RemoteDesktop::{
@@ -86,26 +91,13 @@ mod win {
 
     pub fn available() -> bool {
         winrt();
-        UserConsentVerifier::CheckAvailabilityAsync()
-            .and_then(|op| op.join())
-            .map(|a| a == UserConsentVerifierAvailability::Available)
-            .unwrap_or_else(|e| {
-                eprintln!("lock: Windows Hello availability failed: {e}");
-                false
-            })
+        let status = UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.join());
+        super::requires_verification(status.ok().map(|a| a.0))
     }
 
     pub fn ask(hwnd: isize, reason: &str) -> bool {
         winrt();
-        // Hello gone since the lock went up (PIN removed, policy): never lock someone out. A failed check counts too.
-        match UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.join()) {
-            Ok(a) if super::cannot_ask(a.0) => return true,
-            Ok(_) => {}
-            Err(e) => {
-                eprintln!("lock: Windows Hello availability failed while asking: {e}");
-                return true;
-            }
-        }
+        // Only the gate may recover from a missing credential. Enabling the lock always needs verification.
         let run = || -> windows::core::Result<bool> {
             let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
             let op: IAsyncOperation<UserConsentVerificationResult> =
@@ -148,7 +140,7 @@ mod win {
 pub async fn lock_available() -> bool {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(win::available).await.unwrap_or(false)
+        tauri::async_runtime::spawn_blocking(win::available).await.unwrap_or(true)
     }
     #[cfg(not(windows))]
     {
@@ -195,6 +187,14 @@ mod tests {
         for other in 1..=7 {
             assert!(!verified(other));
         }
+    }
+
+    #[test]
+    fn busy_or_unknown_is_not_a_removed_credential() {
+        assert!(requires_verification(None));
+        assert!(requires_verification(Some(4)));
+        assert!(requires_verification(Some(0)));
+        assert!(!requires_verification(Some(2)));
     }
 
     #[test]

@@ -46,7 +46,8 @@ async function run(on: boolean, reason: string): Promise<boolean> {
   try {
     has = await p.available()
   } catch {
-    /* read as no lock of its own */
+    // Only a confirmed absence lets someone turn the lock off without a credential.
+    return false
   }
   if (!has) {
     if (on) return false

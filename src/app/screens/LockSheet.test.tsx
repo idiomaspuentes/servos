@@ -55,6 +55,13 @@ describe('the lock card', () => {
 })
 
 describe('switching the lock', () => {
+  it('keeps the lock enabled when checking the credential fails', async () => {
+    setLockPlatform(platform({ kind: 'desktop', available: async () => { throw new Error('IPC unavailable') } }))
+    saveLockSettings({ on: true })
+    expect(await switchLock(false)).toBe(false)
+    expect(lockSettings().on).toBe(true)
+  })
+
   it('apagar pide la credencial y no cambia si no pasa', async () => {
     const ask = vi.fn(async () => false)
     setLockPlatform(platform({ ask }))
